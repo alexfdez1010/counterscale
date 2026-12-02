@@ -10,7 +10,7 @@ import {
     XAxis,
     YAxis,
 } from "recharts";
-import type { OverviewData } from "~/analytics/overview";
+import type { BreakdownCount, OverviewData } from "~/analytics/overview";
 
 const colors = ["#2455d6", "#4d7bf2", "#779bf8", "#a3bbfe", "#c5d5ff"];
 const visitorsColor = "#597ed4";
@@ -256,39 +256,49 @@ export function TrafficSources({
 }: {
     sources: OverviewData["sources"];
 }) {
-    const total = sources.reduce((sum, row) => sum + row.visitors, 0);
-    if (!total)
-        return (
-            <p className="text-sm text-muted-foreground">
-                No visitors in this period
-            </p>
-        );
+    return (
+        <RankedBreakdown
+            counts={sources.map(({ source, visitors }) => ({
+                label: source ?? "Direct / unattributed",
+                count: visitors,
+            }))}
+            otherLabel="Other sources"
+        />
+    );
+}
 
-    const rows = sources.slice(0, 5);
-    const shown = rows.reduce((sum, row) => sum + row.visitors, 0);
-    const bars = rows.map(({ source, visitors }) => ({
-        key: `source:${source ?? ""}`,
-        label: source ?? "Direct / unattributed",
-        visitors,
-    }));
-    if (shown < total) {
-        bars.push({
-            key: "other",
-            label: "Other sources",
-            visitors: total - shown,
-        });
-    }
+export function RankedBreakdown({
+    counts,
+    otherLabel,
+    emptyLabel = "No visitors in this period",
+    expanded = false,
+}: {
+    counts: BreakdownCount[];
+    otherLabel: string;
+    emptyLabel?: string;
+    expanded?: boolean;
+}) {
+    const total = counts.reduce((sum, row) => sum + row.count, 0);
+    if (!total)
+        return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
+
+    const rows = expanded ? counts : counts.slice(0, 5);
+    const shown = rows.reduce((sum, row) => sum + row.count, 0);
+    const bars =
+        shown < total
+            ? [...rows, { label: otherLabel, count: total - shown }]
+            : rows;
 
     return (
         <ul className="grid gap-3.5">
-            {bars.map(({ key, label, visitors }) => (
-                <li key={key} className="grid gap-1.5">
+            {bars.map(({ label, count: value }, index) => (
+                <li key={`${index}:${label}`} className="grid gap-1.5">
                     <div className="flex items-baseline justify-between gap-3 text-sm">
                         <span className="min-w-0 truncate" title={label}>
                             {label}
                         </span>
                         <span className="shrink-0 font-medium tabular-nums">
-                            {count.format(visitors)}
+                            {count.format(value)}
                         </span>
                     </div>
                     <div
@@ -297,7 +307,7 @@ export function TrafficSources({
                     >
                         <div
                             className="h-full rounded-full bg-primary"
-                            style={{ width: `${(100 * visitors) / total}%` }}
+                            style={{ width: `${(100 * value) / total}%` }}
                         />
                     </div>
                 </li>

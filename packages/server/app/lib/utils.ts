@@ -11,6 +11,17 @@ export function cn(...inputs: ClassValue[]) {
     return twMerge(clsx(inputs));
 }
 
+let countryNames: Intl.DisplayNames | undefined;
+
+export function getCountryName(code: string): string | undefined {
+    if (!/^[a-z]{2}$/i.test(code)) return undefined;
+    countryNames ??= new Intl.DisplayNames("en", {
+        type: "region",
+        fallback: "none",
+    });
+    return countryNames.of(code.toUpperCase());
+}
+
 export function paramsFromUrl(url: string) {
     const searchParams = new URL(url).searchParams;
     const params: Record<string, string> = {};

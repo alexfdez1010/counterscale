@@ -426,6 +426,48 @@ describe("AnalyticsEngineAPI", () => {
                 }),
             );
 
+            fetch.mockResolvedValueOnce(
+                createFetchResponse({
+                    data: [
+                        {
+                            country: "ES",
+                            device: "mobile",
+                            browser: "Safari",
+                            visitors: "4",
+                            pageviews: "5",
+                        },
+                        {
+                            country: "es",
+                            device: "desktop",
+                            browser: "Chrome",
+                            visitors: "2",
+                            pageviews: "2",
+                        },
+                        {
+                            country: "US",
+                            device: "Desktop",
+                            browser: "Chrome",
+                            visitors: "3",
+                            pageviews: "9",
+                        },
+                        {
+                            country: "",
+                            device: "",
+                            browser: "",
+                            visitors: "2",
+                            pageviews: "2",
+                        },
+                        {
+                            country: "FR",
+                            device: "tablet",
+                            browser: "Safari",
+                            visitors: "0",
+                            pageviews: "4",
+                        },
+                    ],
+                }),
+            );
+
             const result = await api.getOverview(
                 getOverviewPeriod("1d"),
                 Date.parse("2026-02-02T13:03:00Z"),
@@ -457,6 +499,29 @@ describe("AnalyticsEngineAPI", () => {
                 { source: "newsletter", visitors: 4 },
                 { source: null, visitors: 2 },
             ]);
+            expect(result.audience).toEqual({
+                countries: [
+                    { label: "Spain", count: 6 },
+                    { label: "United States", count: 3 },
+                    { label: "Unknown country", count: 2 },
+                ],
+                countryPageviews: [
+                    { label: "United States", count: 9 },
+                    { label: "Spain", count: 7 },
+                    { label: "France", count: 4 },
+                    { label: "Unknown country", count: 2 },
+                ],
+                devices: [
+                    { label: "Desktop", count: 5 },
+                    { label: "Mobile", count: 4 },
+                    { label: "Unknown device", count: 2 },
+                ],
+                browsers: [
+                    { label: "Chrome", count: 5 },
+                    { label: "Safari", count: 4 },
+                    { label: "Unknown browser", count: 2 },
+                ],
+            });
             expect(fetch.mock.calls[0][1].body).toContain(
                 "2025-11-04 13:00:00",
             );

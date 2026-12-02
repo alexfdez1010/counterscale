@@ -1,3 +1,4 @@
+import { requireAuth } from "~/lib/auth";
 import { useFetcher } from "react-router";
 
 import type { LoaderFunctionArgs } from "react-router";
@@ -8,6 +9,7 @@ import { paramsFromUrl, getFiltersFromSearchParams } from "~/lib/utils";
 import { SearchFilters } from "~/lib/types";
 
 export async function loader({ context, request }: LoaderFunctionArgs) {
+    await requireAuth(request, context.cloudflare.env);
     const { analyticsEngine } = context;
 
     const { interval, site, page = 1 } = paramsFromUrl(request.url);

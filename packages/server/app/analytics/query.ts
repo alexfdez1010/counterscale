@@ -5,7 +5,12 @@ import {
 } from "./schema";
 
 import { SearchFilters } from "~/lib/types";
-import type { OverviewData, OverviewPeriod } from "./overview";
+import { getCountryName } from "../lib/utils";
+import type {
+    AudienceDimension,
+    OverviewData,
+    OverviewPeriod,
+} from "./overview";
 
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
@@ -244,9 +249,10 @@ export class AnalyticsEngineAPI {
         };
 
         type Counts = { views: number; visitors: number };
-        const [siteRows, trendRows, pageRows, sourceRows] = await Promise.all([
-            // Look back through retention to keep sites with no recent traffic visible.
-            read<Counts & { siteId: string }>(`
+        const [siteRows, trendRows, pageRows, sourceRows, audienceRows] =
+            await Promise.all([
+                // Look back through retention to keep sites with no recent traffic visible.
+                read<Counts & { siteId: string }>(`
                 SELECT ${site} AS siteId,
                     sumIf(_sample_interval, ${inPeriod}) AS views,
                     sumIf(_sample_interval, ${inPeriod} AND ${isVisitor}) AS visitors
@@ -256,7 +262,7 @@ export class AnalyticsEngineAPI {
                 GROUP BY siteId
                 ORDER BY views DESC, siteId ASC
             `),
-            read<Counts & { siteId: string; bucket: string }>(`
+                read<Counts & { siteId: string; bucket: string }>(`
                 SELECT ${site} AS siteId,
                     toStartOfInterval(timestamp, INTERVAL '1' ${bucketUnit}) AS bucket,
                     SUM(_sample_interval) AS views,
@@ -266,7 +272,7 @@ export class AnalyticsEngineAPI {
                 GROUP BY siteId, bucket
                 ORDER BY bucket ASC
             `),
-            read<{ siteId: string; path: string; views: number }>(`
+                read<{ siteId: string; path: string; views: number }>(`
                 SELECT ${site} AS siteId, ${path} AS path, SUM(_sample_interval) AS views
                 FROM ${this.dataset}
                 WHERE ${inPeriod} AND ${recorded}
@@ -274,14 +280,34 @@ export class AnalyticsEngineAPI {
                 ORDER BY views DESC, siteId ASC, path ASC
                 LIMIT 8
             `),
-            read<{ referrer: string; utmSource: string; visitors: number }>(`
+                read<{
+                    referrer: string;
+                    utmSource: string;
+                    visitors: number;
+                }>(`
                 SELECT ${referrer} AS referrer, ${campaignSource} AS utmSource,
                     SUM(_sample_interval) AS visitors
                 FROM ${this.dataset}
                 WHERE ${inPeriod} AND ${recorded} AND ${isVisitor}
                 GROUP BY referrer, utmSource
             `),
-        ]);
+                read<{
+                    country: string;
+                    device: string;
+                    browser: string;
+                    visitors: number;
+                    pageviews: number;
+                }>(`
+                SELECT ${ColumnMappings.country} AS country,
+                    ${ColumnMappings.deviceType} AS device,
+                    ${ColumnMappings.browserName} AS browser,
+                    sumIf(_sample_interval, ${isVisitor}) AS visitors,
+                    SUM(_sample_interval) AS pageviews
+                FROM ${this.dataset}
+                WHERE ${inPeriod} AND ${recorded}
+                GROUP BY country, device, browser
+            `),
+            ]);
 
         const counts = (row?: Counts) => ({
             views: Number(row?.views ?? 0),
@@ -333,6 +359,51 @@ export class AnalyticsEngineAPI {
             );
         }
 
+        const audience: Record<AudienceDimension, Map<string, number>> = {
+            countries: new Map(),
+            devices: new Map(),
+            browsers: new Map(),
+        };
+        const countryPageviews = new Map<string, number>();
+        for (const row of audienceRows) {
+            const country =
+                getCountryName(row.country.trim()) ?? "Unknown country";
+            countryPageviews.set(
+                country,
+                (countryPageviews.get(country) ?? 0) + Number(row.pageviews),
+            );
+            const visitors = Number(row.visitors);
+            if (visitors === 0) continue;
+
+            const names = {
+                countries: country,
+                devices:
+                    row.device
+                        .trim()
+                        .toLowerCase()
+                        .replace(/^./, (char) => char.toUpperCase()) ||
+                    "Unknown device",
+                browsers: row.browser.trim() || "Unknown browser",
+            };
+            for (const dimension of [
+                "countries",
+                "devices",
+                "browsers",
+            ] as const) {
+                const counts = audience[dimension];
+                const label = names[dimension];
+                counts.set(label, (counts.get(label) ?? 0) + visitors);
+            }
+        }
+        const rank = (counts: Map<string, number>) =>
+            [...counts]
+                .map(([label, count]) => ({ label, count }))
+                .sort(
+                    (a, b) =>
+                        b.count - a.count ||
+                        a.label.localeCompare(b.label, "en"),
+                );
+
         return {
             sites: siteRows.map((row) => ({
                 siteId: row.siteId,
@@ -347,6 +418,12 @@ export class AnalyticsEngineAPI {
             sources: [...sourceCounts]
                 .map(([source, visitors]) => ({ source, visitors }))
                 .sort((a, b) => b.visitors - a.visitors),
+            audience: {
+                countries: rank(audience.countries),
+                devices: rank(audience.devices),
+                browsers: rank(audience.browsers),
+                countryPageviews: rank(countryPageviews),
+            },
         };
     }
 

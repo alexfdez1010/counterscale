@@ -7,7 +7,7 @@ export function createFetchResponse<T>(data: T) {
     };
 }
 
-export function getDefaultContext() {
+export function getDefaultContext(authEnabled = false) {
     return {
         context: {
             analyticsEngine: new AnalyticsEngineAPI(
@@ -16,6 +16,7 @@ export function getDefaultContext() {
             ),
             cloudflare: {
                 env: {
+                    CF_AUTH_ENABLED: authEnabled ? "true" : "false",
                     CF_BEARER_TOKEN: "fake",
                     CF_ACCOUNT_ID: "fake",
                     CF_PASSWORD_HASH: "$2b$12$test.hash.value",

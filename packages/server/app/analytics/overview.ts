@@ -7,6 +7,10 @@ export const overviewPeriods = [
 
 export type OverviewPeriod = (typeof overviewPeriods)[number];
 
+export type AudienceDimension = "countries" | "devices" | "browsers";
+
+export type BreakdownCount = { label: string; count: number };
+
 export interface OverviewData {
     sites: {
         siteId: string;
@@ -17,6 +21,9 @@ export interface OverviewData {
     trend: { date: string; views: number; visitors: number }[];
     pages: { siteId: string; path: string; views: number }[];
     sources: { source: string | null; visitors: number }[];
+    audience: Record<AudienceDimension, BreakdownCount[]> & {
+        countryPageviews: BreakdownCount[];
+    };
 }
 
 export function getOverviewPeriod(value: string | null): OverviewPeriod {

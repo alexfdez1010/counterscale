@@ -13,6 +13,7 @@ import {
     type OverviewData,
     type OverviewPeriod,
 } from "~/analytics/overview";
+import AudienceCard from "~/components/AudienceCard";
 import {
     SiteShareChart,
     SiteTrend,
@@ -53,7 +54,7 @@ const number = new Intl.NumberFormat("en");
 const siteName = (id: string) => id || "Unknown site";
 
 export default function Overview() {
-    const { interval, sites, trend, pages, sources } =
+    const { interval, sites, trend, pages, sources, audience } =
         useLoaderData<typeof loader>();
     const navigation = useNavigation();
     const [search, setSearch] = useState("");
@@ -267,13 +268,19 @@ export default function Overview() {
                                 </p>
                             )}
                         </Card>
-                        <Card className="min-w-0 p-4 sm:p-5">
-                            <h2 className="section-title">Traffic sources</h2>
-                            <p className="mb-4 mt-0.5 text-xs text-muted-foreground">
-                                Visitors by campaign source or referring site
-                            </p>
-                            <TrafficSources sources={sources} />
-                        </Card>
+                        <div className="grid items-start gap-5 md:grid-cols-2 lg:gap-6">
+                            <AudienceCard audience={audience} />
+                            <Card className="min-w-0 p-4 sm:p-5">
+                                <h2 className="section-title">
+                                    Traffic sources
+                                </h2>
+                                <p className="mb-4 mt-0.5 text-xs text-muted-foreground">
+                                    Visitors by campaign source or referring
+                                    site
+                                </p>
+                                <TrafficSources sources={sources} />
+                            </Card>
+                        </div>
                     </div>
                     <Card className="min-w-0 p-4 sm:p-5 lg:order-2 lg:col-span-4">
                         <h2 className="section-title mb-4">
