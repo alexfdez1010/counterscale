@@ -1,6 +1,11 @@
-import { ColumnMappingToType, ColumnMappings } from "./schema";
+import {
+    ColumnMappingToType,
+    ColumnMappings,
+    LEGACY_DASHBOARD_SITE_ID,
+} from "./schema";
 
 import { SearchFilters } from "~/lib/types";
+import type { OverviewData, OverviewPeriod } from "./overview";
 
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
@@ -176,7 +181,11 @@ export class AnalyticsEngineAPI {
     };
     defaultUrl: string;
 
-    constructor(cfAccountId: string, cfApiToken: string) {
+    constructor(
+        cfAccountId: string,
+        cfApiToken: string,
+        private readonly dataset = "metricsDataset",
+    ) {
         this.cfAccountId = cfAccountId;
         this.cfApiToken = cfApiToken;
 
@@ -194,6 +203,106 @@ export class AnalyticsEngineAPI {
             body: query,
             headers: this.defaultHeaders,
         });
+    }
+
+    async getOverview(
+        period: OverviewPeriod,
+        now = Date.now(),
+    ): Promise<OverviewData> {
+        const hour = 60 * 60 * 1000;
+        const day = 24 * hour;
+        const freshness = 5 * 60 * 1000;
+        const end = Math.floor(now / freshness) * freshness;
+        const start = end - period.days * day;
+        const bucketSize = period.days === 1 ? hour : day;
+        const bucketUnit = period.days === 1 ? "HOUR" : "DAY";
+        const sqlDate = (time: number) =>
+            dayjs.utc(time).format("YYYY-MM-DD HH:mm:ss");
+        const inPeriod = `timestamp >= toDateTime('${sqlDate(start)}')`;
+        const site = ColumnMappings.siteId;
+        const path = ColumnMappings.path;
+        const isVisitor = `${ColumnMappings.newVisitor} = 1`;
+        const recorded = `timestamp < toDateTime('${sqlDate(end)}')
+            AND ${site} != '${LEGACY_DASHBOARD_SITE_ID}'`;
+
+        const read = async <Row extends Record<string, string | number>>(
+            sql: string,
+        ) => {
+            const response = await this.query(sql);
+            if (!response.ok) {
+                console.error(
+                    `Overview query failed (${response.status}):`,
+                    await response.text(),
+                );
+                throw new Error(
+                    "Failed to fetch overview from Analytics Engine",
+                );
+            }
+            return ((await response.json()) as AnalyticsQueryResult<Row>).data;
+        };
+
+        type Counts = { views: number; visitors: number };
+        const [siteRows, trendRows, pageRows] = await Promise.all([
+            // Look back through retention to keep sites with no recent traffic visible.
+            read<Counts & { siteId: string }>(`
+                SELECT ${site} AS siteId,
+                    sumIf(_sample_interval, ${inPeriod}) AS views,
+                    sumIf(_sample_interval, ${inPeriod} AND ${isVisitor}) AS visitors
+                FROM ${this.dataset}
+                WHERE timestamp >= toDateTime('${sqlDate(end - 90 * day)}')
+                    AND ${recorded}
+                GROUP BY siteId
+                ORDER BY views DESC, siteId ASC
+            `),
+            read<Counts & { bucket: string }>(`
+                SELECT toStartOfInterval(timestamp, INTERVAL '1' ${bucketUnit}) AS bucket,
+                    SUM(_sample_interval) AS views,
+                    sumIf(_sample_interval, ${isVisitor}) AS visitors
+                FROM ${this.dataset}
+                WHERE ${inPeriod} AND ${recorded}
+                GROUP BY bucket
+                ORDER BY bucket ASC
+            `),
+            read<{ siteId: string; path: string; views: number }>(`
+                SELECT ${site} AS siteId, ${path} AS path, SUM(_sample_interval) AS views
+                FROM ${this.dataset}
+                WHERE ${inPeriod} AND ${recorded}
+                GROUP BY siteId, path
+                ORDER BY views DESC, siteId ASC, path ASC
+                LIMIT 8
+            `),
+        ]);
+
+        const counts = (row?: Counts) => ({
+            views: Number(row?.views ?? 0),
+            visitors: Number(row?.visitors ?? 0),
+        });
+        const sites = siteRows.map((row) => ({
+            siteId: row.siteId,
+            ...counts(row),
+        }));
+        const trendByBucket = new Map(
+            trendRows.map((row) => [row.bucket, row]),
+        );
+        const trend = [];
+        for (
+            let bucket = Math.floor(start / bucketSize) * bucketSize;
+            bucket < end;
+            bucket += bucketSize
+        ) {
+            trend.push({
+                date: new Date(bucket).toISOString(),
+                ...counts(trendByBucket.get(sqlDate(bucket))),
+            });
+        }
+        return {
+            sites,
+            trend,
+            pages: pageRows.map((row) => ({
+                ...row,
+                views: Number(row.views),
+            })),
+        };
     }
 
     async getViewsGroupedByInterval(
@@ -246,7 +355,7 @@ export class AnalyticsEngineAPI {
 
             /* output as UTC */
             toDateTime(_bucket, 'Etc/UTC') as bucket
-            FROM metricsDataset
+            FROM ${this.dataset}
             WHERE timestamp >= toDateTime('${localStartTime.format("YYYY-MM-DD HH:mm:ss")}')
 								AND timestamp < toDateTime('${localEndTime.format("YYYY-MM-DD HH:mm:ss")}')
                 AND ${ColumnMappings.siteId} = '${siteId}'
@@ -352,7 +461,7 @@ export class AnalyticsEngineAPI {
             SELECT SUM(_sample_interval) as count,
                 ${ColumnMappings.newVisitor} as isVisitor,
                 ${ColumnMappings.bounce} as isBounce
-            FROM metricsDataset
+            FROM ${this.dataset}
             WHERE timestamp >= ${startIntervalSql} AND timestamp < ${endIntervalSql}
                 ${filterStr}
             AND ${siteIdColumn} = '${siteId}'
@@ -416,7 +525,7 @@ export class AnalyticsEngineAPI {
         const _column = ColumnMappings[column];
         const query = `
             SELECT ${_column}, SUM(_sample_interval) as count
-            FROM metricsDataset
+            FROM ${this.dataset}
             WHERE timestamp >= ${startIntervalSql} AND timestamp < ${endIntervalSql}
                 AND ${ColumnMappings.newVisitor} = 1
                 AND ${ColumnMappings.siteId} = '${siteId}'
@@ -492,7 +601,7 @@ export class AnalyticsEngineAPI {
                 ${ColumnMappings.newVisitor} as isVisitor, 
                 ${ColumnMappings.bounce} as isBounce,
                 ${columnsStrWithAliases}
-            FROM metricsDataset
+            FROM ${this.dataset}
             WHERE timestamp >= toDateTime('${startDateTimeSql}') AND timestamp < toDateTime('${endDateTimeSql}')
             GROUP BY timestamp,
                 ${ColumnMappings.siteId}, 
@@ -518,7 +627,6 @@ export class AnalyticsEngineAPI {
 
             const responseData =
                 (await response.json()) as AnalyticsQueryResult<SelectionSet>;
-
 
             return responseData.data.reduce((acc, row) => {
                 // key is the comma joined string of siteId + all columns
@@ -584,7 +692,7 @@ export class AnalyticsEngineAPI {
             SELECT ${_column},
                 ${ColumnMappings.newVisitor} as isVisitor,
                 SUM(_sample_interval) as count
-            FROM metricsDataset
+            FROM ${this.dataset}
             WHERE timestamp >= ${startIntervalSql} AND timestamp < ${endIntervalSql}
                 AND ${ColumnMappings.newVisitor} = 0
                 AND ${ColumnMappings.siteId} = '${siteId}'
@@ -882,18 +990,17 @@ export class AnalyticsEngineAPI {
     async getSitesOrderedByHits(interval: string, limit?: number) {
         // defaults to 1 day if not specified
 
-        limit = limit || 10;
-
         const { startIntervalSql, endIntervalSql } = intervalToSql(interval);
 
         const query = `
             SELECT SUM(_sample_interval) as count,
                 ${ColumnMappings.siteId} as siteId
-            FROM metricsDataset
+            FROM ${this.dataset}
             WHERE timestamp >= ${startIntervalSql} AND timestamp < ${endIntervalSql}
+                AND ${ColumnMappings.siteId} != '${LEGACY_DASHBOARD_SITE_ID}'
             GROUP BY siteId
             ORDER BY count DESC
-            LIMIT ${limit}
+            ${limit ? `LIMIT ${limit}` : ""}
         `;
 
         type SelectionSet = {
@@ -936,7 +1043,7 @@ export class AnalyticsEngineAPI {
             SELECT
                 MIN(timestamp) as earliestEvent,
                 ${ColumnMappings.bounce} as isBounce
-            FROM metricsDataset
+            FROM ${this.dataset}
             WHERE ${ColumnMappings.siteId} = '${siteId}'
             GROUP by isBounce
         `;

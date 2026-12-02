@@ -10,6 +10,7 @@ import {
 } from "vitest";
 
 import { AnalyticsEngineAPI, intervalToSql } from "../query";
+import { getOverviewPeriod } from "../overview";
 
 function createFetchResponse<T>(data: T) {
     return {
@@ -355,13 +356,77 @@ describe("AnalyticsEngineAPI", () => {
             );
 
             const result = api.getSitesOrderedByHits("7d");
-            // verify fetch was invoked before awaiting result
-            expect(fetch).toHaveBeenCalled();
+            expect(fetch.mock.calls[0][1].body).toContain(
+                "AND blob8 != 'counterscale-dev'",
+            );
             expect(await result).toEqual([
                 ["example.com", 130],
                 ["foo.com", 100],
                 ["test.dev", 90],
             ]);
+        });
+    });
+
+    describe("getOverview", () => {
+        test("keeps inactive sites and fills empty time buckets", async () => {
+            fetch.mockResolvedValueOnce(
+                createFetchResponse({
+                    data: [
+                        { siteId: "example.com", views: "12", visitors: "9" },
+                        { siteId: "inactive.com", views: "0", visitors: "0" },
+                    ],
+                }),
+            );
+            fetch.mockResolvedValueOnce(
+                createFetchResponse({
+                    data: [
+                        {
+                            bucket: "2026-02-02 12:00:00",
+                            views: "12",
+                            visitors: "9",
+                        },
+                    ],
+                }),
+            );
+            fetch.mockResolvedValueOnce(
+                createFetchResponse({
+                    data: [
+                        { siteId: "example.com", path: "/docs", views: "12" },
+                    ],
+                }),
+            );
+
+            const result = await api.getOverview(
+                getOverviewPeriod("1d"),
+                Date.parse("2026-02-02T13:03:00Z"),
+            );
+            expect(result.sites).toEqual([
+                { siteId: "example.com", views: 12, visitors: 9 },
+                { siteId: "inactive.com", views: 0, visitors: 0 },
+            ]);
+            expect(result.trend).toHaveLength(24);
+            expect(result.trend[0]).toEqual({
+                date: "2026-02-01T13:00:00.000Z",
+                views: 0,
+                visitors: 0,
+            });
+            expect(result.trend.at(-1)).toEqual({
+                date: "2026-02-02T12:00:00.000Z",
+                views: 12,
+                visitors: 9,
+            });
+            expect(result.pages).toEqual([
+                { siteId: "example.com", path: "/docs", views: 12 },
+            ]);
+            expect(fetch.mock.calls[0][1].body).toContain(
+                "2025-11-04 13:00:00",
+            );
+            for (const [, request] of fetch.mock.calls) {
+                expect(request.body).toContain(
+                    "timestamp < toDateTime('2026-02-02 13:00:00')",
+                );
+                expect(request.body).toContain("blob8 != 'counterscale-dev'");
+            }
         });
     });
 

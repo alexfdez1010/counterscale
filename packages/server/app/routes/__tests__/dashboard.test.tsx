@@ -94,61 +94,28 @@ describe("Dashboard route", () => {
             }
         });
 
-        test("redirects to ?site=siteId if no siteId is provided via query string", async () => {
-            // response for getSitesByOrderedHits
-            fetch.mockResolvedValueOnce(
-                createFetchResponse({
-                    data: [{ siteId: "test-siteid", count: 1 }],
-                }),
-            );
-
-            try {
-                await loader({
+        test.each([
+            ["", "/overview"],
+            ["?site=counterscale-dev", "/overview"],
+            ["?interval=30d", "/overview?interval=30d"],
+        ])(
+            "redirects /dashboard%s to the overview",
+            async (search, location) => {
+                const response = await loader({
                     ...getDefaultContext(),
-                    // @ts-expect-error we don't need to provide all the properties of the request object
-                    request: {
-                        url: "http://localhost:3000/dashboard", // no site query param
-                    },
-                });
-            } catch (error) {
-                expect(error).toBeInstanceOf(Response);
-                const response = error as Response;
-
-                // expect redirect
-                expect(response.status).toBe(302);
-                expect(response.headers.get("Location")).toBe(
-                    "http://localhost:3000/dashboard?site=test-siteid",
+                    params: {},
+                    request: new Request(
+                        `http://localhost:3000/dashboard${search}`,
+                    ),
+                }).catch((error: Response) => error);
+                expect(response).toBeInstanceOf(Response);
+                expect((response as Response).status).toBe(302);
+                expect((response as Response).headers.get("Location")).toBe(
+                    location,
                 );
-            }
-        });
-
-        test("redirects to ?site= if no siteId is provided via query string / no site data", async () => {
-            // response for getSitesByOrderedHits
-            fetch.mockResolvedValueOnce(
-                createFetchResponse({
-                    data: [],
-                }),
-            );
-
-            try {
-                await loader({
-                    ...getDefaultContext(),
-                    // @ts-expect-error we don't need to provide all the properties of the request object
-                    request: {
-                        url: "http://localhost:3000/dashboard", // no site query param
-                    },
-                });
-            } catch (error) {
-                expect(error).toBeInstanceOf(Response);
-                const response = error as Response;
-
-                // expect redirect
-                expect(response.status).toBe(302);
-                expect(response.headers.get("Location")).toBe(
-                    "http://localhost:3000/dashboard?site=",
-                );
-            }
-        });
+                expect(fetch).not.toHaveBeenCalled();
+            },
+        );
 
         test("assembles data returned from CF API", async () => {
             // response for getSitesByOrderedHits

@@ -1,9 +1,11 @@
 /// <reference types="vite/client" />
 import styles from "./globals.css?url";
+import { BarChart3, Github, LogOut, Settings2 } from "lucide-react";
 import { LoaderFunctionArgs, type LinksFunction } from "react-router";
 
 import {
     Links,
+    Link,
     Meta,
     Outlet,
     Scripts,
@@ -13,6 +15,7 @@ import {
 import { getUser, isAuthEnabled } from "~/lib/auth";
 
 export const links: LinksFunction = () => [{ rel: "stylesheet", href: styles }];
+const repository = "https://github.com/alexfdez1010/counterscale";
 
 /**
  * Generate GitHub information based on the version format
@@ -37,7 +40,7 @@ function getVersionMeta(version: string | null | undefined): {
     } else {
         // Link to commit for git SHA - show only first 7 characters
         return {
-            url: `https://github.com/benvinegar/counterscale/commit/${version}`,
+            url: `${repository}/commit/${version}`,
             name: version.slice(0, 7),
         };
     }
@@ -79,7 +82,7 @@ export const Layout = ({ children = [] }: { children: React.ReactNode }) => {
                 />
                 <link rel="icon" type="image/x-icon" href="/favicon.png" />
                 <meta name="robots" content="noindex" />
-                
+
                 <meta property="og:url" content={data.url} />
                 <meta property="og:type" content="website" />
                 <meta property="og:title" content="Counterscale" />
@@ -108,16 +111,9 @@ export const Layout = ({ children = [] }: { children: React.ReactNode }) => {
                 <Links />
             </head>
             <body>
-                <div className="container mx-auto pl-2 pr-2 sm:pl-8 sm:pr-8">
-                    {children}
-                </div>
+                {children}
                 <ScrollRestoration />
                 <Scripts />
-                <script
-                    id="counterscale-script"
-                    data-site-id="counterscale-dev"
-                    src="/tracker.js"
-                ></script>
             </body>
         </html>
     );
@@ -126,75 +122,74 @@ export const Layout = ({ children = [] }: { children: React.ReactNode }) => {
 export default function App() {
     const data = useLoaderData<typeof loader>();
 
-    // Check if current domain is a subdomain of counterscale.dev
-    const currentOrigin = new URL(data.url).hostname;
-    const isCounterscaleSubdomain = currentOrigin.endsWith(".counterscale.dev");
-    const homeUrl = isCounterscaleSubdomain ? "https://counterscale.dev" : "/";
+    const authenticated = data.user?.authenticated;
 
     return (
-        <div className="mt-0 sm:mt-4">
-            <header className="border-b-2 mb-8 py-2">
-                <nav className="flex justify-between items-center">
-                    <div className="flex items-center">
-                        <a href={homeUrl} className="text-lg font-bold">
-                            Counterscale
-                        </a>
-                        <img
-                            className="w-6 ml-1"
-                            src="/img/arrow.svg"
-                            alt="Counterscale Icon"
-                        />
-                    </div>
-                    <div className="flex items-center font-small font-medium text-md">
-                        <a href="/dashboard">Dashboard</a>
+        <>
+            <header className="bg-white">
+                <div className="app-width flex min-h-16 items-center justify-between gap-3">
+                    <Link
+                        to={authenticated ? "/overview" : "/"}
+                        className="inline-flex items-center gap-2.5 rounded-lg text-base font-bold tracking-tight sm:text-lg"
+                    >
+                        <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-primary text-primary-foreground sm:h-9 sm:w-9">
+                            <BarChart3 size={19} aria-hidden="true" />
+                        </span>
+                        Counterscale
+                    </Link>
+                    <nav
+                        aria-label="Account"
+                        className="flex items-center gap-1"
+                    >
                         <a
-                            href="/admin-redirect"
-                            target="_blank"
-                            className="hidden sm:inline-block ml-2"
+                            href={repository}
+                            aria-label="GitHub"
+                            title="GitHub"
+                            className="header-link"
                         >
-                            Admin
+                            <Github size={17} aria-hidden="true" />
                         </a>
-                        {(data.user?.authenticated && data.isAuthEnabled) && (
-                            <a href="/logout" className="ml-2">
-                                Logout
-                            </a>
+                        {authenticated && (
+                            <>
+                                <a
+                                    href="/admin-redirect"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label="Admin"
+                                    title="Admin"
+                                    className="header-link"
+                                >
+                                    <Settings2 size={17} aria-hidden="true" />
+                                </a>
+                                {data.isAuthEnabled && (
+                                    <a
+                                        href="/logout"
+                                        aria-label="Logout"
+                                        title="Logout"
+                                        className="header-link"
+                                    >
+                                        <LogOut size={17} aria-hidden="true" />
+                                        <span className="hidden sm:inline">
+                                            Logout
+                                        </span>
+                                    </a>
+                                )}
+                            </>
                         )}
-                        <a
-                            href="https://github.com/benvinegar/counterscale"
-                            className="w-6 ml-2"
-                        >
-                            <img
-                                src="/github-mark.svg"
-                                alt="GitHub Logo"
-                                style={{
-                                    filter: "invert(21%) sepia(27%) saturate(271%) hue-rotate(113deg) brightness(97%) contrast(97%)",
-                                }}
-                            />
-                        </a>
-                    </div>
-                </nav>
+                    </nav>
+                </div>
             </header>
-            <main role="main" className="w-full">
+            <main className="app-width pb-4 pt-6 sm:pt-8">
                 <Outlet />
             </main>
-
-            <footer className="py-4 flex justify-end text-s">
-                <div>
+            {data.version?.name && data.version.url && (
+                <footer className="app-width flex justify-end gap-1 pb-5 text-xs text-muted-foreground">
                     Version{" "}
-                    {data.version ? (
-                        <a
-                            href={data.version.url as string}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="hover:underline"
-                        >
-                            {data.version.name}
-                        </a>
-                    ) : (
-                        "unknown"
-                    )}
-                </div>
-            </footer>
-        </div>
+                    <a href={data.version.url} className="hover:underline">
+                        {data.version.name}
+                    </a>
+                </footer>
+            )}
+        </>
     );
 }

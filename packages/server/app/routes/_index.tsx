@@ -1,35 +1,31 @@
-import { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction, Form, useActionData, useLoaderData, useNavigation, redirect } from "react-router";
+import { LockKeyhole } from "lucide-react";
+import {
+    Form,
+    redirect,
+    useActionData,
+    useNavigation,
+    type ActionFunctionArgs,
+    type LoaderFunctionArgs,
+    type MetaFunction,
+} from "react-router";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { getUser, login, isAuthEnabled } from "~/lib/auth";
 
-export const meta: MetaFunction = () => {
-    return [
-        { title: "Counterscale: Web Analytics" },
-        { name: "description", content: "Counterscale: Web Analytics" },
-    ];
-};
+export const meta: MetaFunction = () => [{ title: "Sign in | Counterscale" }];
 
 export async function loader({ request, context }: LoaderFunctionArgs) {
-    const env = context.cloudflare.env;
-    const user = await getUser(request, env);
-    const authEnabled = isAuthEnabled(env);
-    
-    // Return auth status to conditionally render the login form
-    return { user, authEnabled };
+    const user = await getUser(request, context.cloudflare.env);
+    if (user.authenticated) return redirect("/overview");
+    return null;
 }
 
 export async function action({ request, context }: ActionFunctionArgs) {
     const env = context.cloudflare.env;
-    
-    // If auth is disabled, this action shouldn't be called, but handle it gracefully
-    if (!isAuthEnabled(env)) {
-        return redirect("/dashboard");
-    }
-    
+    if (!isAuthEnabled(env)) return redirect("/overview");
+
     const formData = await request.formData();
     const password = formData.get("password");
-
     if (typeof password !== "string" || !password) {
         return { error: "Password is required" };
     }
@@ -42,63 +38,56 @@ export async function action({ request, context }: ActionFunctionArgs) {
 }
 
 export default function Index() {
-    const { user, authEnabled } = useLoaderData<typeof loader>();
     const actionData = useActionData<typeof action>();
     const navigation = useNavigation();
-    const isSubmitting = ["submitting", "loading"].includes(navigation.state);
+    const isSubmitting = navigation.state !== "idle";
 
     return (
-        <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-8">
-            <img
-                src="/counterscale-logo.webp"
-                alt="CounterScale Logo"
-                className="w-72"
-            />
-            <Card className="w-full max-w-md p-8 text-center">
-                <div className="mb-6">
-                    <h1 className="text-2xl font-bold text-gray-900 mb-2">
-                        Welcome to Counterscale
-                    </h1>
-                    <p className="text-gray-600">
-                    {!authEnabled 
-                        ? "Access your analytics dashboard." 
-                        : user?.authenticated 
-                            ? "Continue to access your analytics dashboard." 
-                            : "Enter your password to access the dashboard"
-                    }
-                    </p>
-                </div>
-                
-                {/* When auth is disabled or user is already authenticated, show dashboard button */}
-                {(!authEnabled || user?.authenticated) ? (
-                    <Button asChild className="w-full">
-                        <a href="/dashboard">Go to Dashboard</a>
+        <div className="grid min-h-[65vh] place-items-center py-8">
+            <Card className="w-full max-w-[410px] p-6 sm:p-8">
+                <span className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-primary">
+                    <LockKeyhole size={21} aria-hidden="true" />
+                </span>
+                <h1 className="page-title mb-6">Sign in</h1>
+                <Form method="post" className="space-y-4">
+                    <div className="space-y-2">
+                        <label
+                            htmlFor="password"
+                            className="block text-sm font-medium"
+                        >
+                            Password
+                        </label>
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            autoComplete="current-password"
+                            required
+                            disabled={isSubmitting}
+                            aria-invalid={Boolean(actionData?.error)}
+                            aria-describedby={
+                                actionData?.error ? "password-error" : undefined
+                            }
+                            className="h-11 w-full rounded-lg border border-input bg-white px-3 text-base shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                        />
+                    </div>
+                    {actionData?.error && (
+                        <p
+                            id="password-error"
+                            role="alert"
+                            className="text-sm text-destructive"
+                        >
+                            {actionData.error}
+                        </p>
+                    )}
+                    <Button
+                        type="submit"
+                        className="h-11 w-full"
+                        disabled={isSubmitting}
+                    >
+                        {isSubmitting ? "Signing in…" : "Sign in"}
                     </Button>
-                ) : (
-                    /* When auth is enabled and user is not authenticated, show login form */
-                    <Form method="post" className="space-y-4">
-                        <div>
-                            <label htmlFor="password" className="sr-only">
-                                Password
-                            </label>
-                            <input
-                                type="password"
-                                id="password"
-                                name="password"
-                                required
-                                disabled={isSubmitting}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                                placeholder="Enter your password"
-                            />
-                        </div>
-                        {actionData?.error && (
-                            <div className="text-red-600 text-sm">{actionData.error}</div>
-                        )}
-                        <Button type="submit" className="w-full" disabled={isSubmitting}>
-                            {isSubmitting ? "Signing In..." : "Sign In"}
-                        </Button>
-                    </Form>
-                )}
+                </Form>
             </Card>
         </div>
     );

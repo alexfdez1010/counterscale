@@ -89,29 +89,37 @@ export const StatsCard = ({
 
     return (
         <Card>
-            <div className="p-4 pl-6">
-                <div className="grid grid-cols-3 gap-10 items-end">
+            <div className="p-4 sm:p-5">
+                <div className="grid grid-cols-3 gap-3 sm:gap-6">
                     <div>
-                        <div className="text-md sm:text-lg">Visitors</div>
-                        <div className="text-4xl">
-                            {visitors ? countFormatter.format(visitors) : "-"}
+                        <div className="text-sm font-medium text-muted-foreground">
+                            Visitors
+                        </div>
+                        <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums sm:text-4xl">
+                            {visitors === undefined
+                                ? "–"
+                                : countFormatter.format(visitors)}
                         </div>
                     </div>
 
                     <div>
-                        <div className="text-md sm:text-lg">Views</div>
-                        <div className="text-4xl">
-                            {views ? countFormatter.format(views) : "-"}
+                        <div className="text-sm font-medium text-muted-foreground">
+                            Pageviews
+                        </div>
+                        <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums sm:text-4xl">
+                            {views === undefined
+                                ? "–"
+                                : countFormatter.format(views)}
                         </div>
                     </div>
                     <div>
-                        <div className="text-md sm:text-lg">
+                        <div className="text-sm font-medium text-muted-foreground">
                             <span>
                                 Bounce
                                 <span className="hidden sm:inline"> Rate</span>
                             </span>
                         </div>
-                        <div className="text-4xl">
+                        <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums sm:text-4xl">
                             {hasSufficientBounceData
                                 ? bounceRate !== undefined
                                     ? `${Math.round(bounceRate * 100)}%`

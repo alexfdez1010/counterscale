@@ -14,10 +14,12 @@ import {
     CardTitle,
 } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
+import { ArrowLeft } from "lucide-react";
 
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import {
     isRouteErrorResponse,
+    Link,
     redirect,
     useLoaderData,
     useNavigation,
@@ -47,6 +49,7 @@ import SearchFilterBadges from "~/components/SearchFilterBadges";
 import { TimeSeriesCard } from "./resources.timeseries";
 import { StatsCard } from "./resources.stats";
 import { requireAuth } from "~/lib/auth";
+import { LEGACY_DASHBOARD_SITE_ID } from "~/analytics/schema";
 
 export const meta: MetaFunction = () => {
     return [
@@ -82,20 +85,14 @@ export const loader = async ({ context, request }: LoaderFunctionArgs) => {
         interval = "7d";
     }
 
-    // if no siteId is set, redirect to the site with the most hits
-    // during the default interval (e.g. 7d)
-    if (url.searchParams.has("site") === false) {
-        const sitesByHits =
-            await analyticsEngine.getSitesOrderedByHits(interval);
-
-        // if at least one result
-        const redirectSite = sitesByHits[0]?.[0] || "";
-        const redirectUrl = new URL(request.url);
-        redirectUrl.searchParams.set("site", redirectSite);
-        throw redirect(redirectUrl.toString());
+    const siteId = url.searchParams.get("site");
+    if (siteId === null || siteId === LEGACY_DASHBOARD_SITE_ID) {
+        const period = url.searchParams.has("interval")
+            ? `?interval=${encodeURIComponent(interval)}`
+            : "";
+        throw redirect(`/overview${period}`);
     }
 
-    const siteId = url.searchParams.get("site") || "";
     const actualSiteId = siteId === "@unknown" ? "" : siteId;
 
     const filters = getFiltersFromSearchParams(url.searchParams);
@@ -181,15 +178,27 @@ export default function Dashboard() {
     const userTimezone = getUserTimezone();
 
     return (
-        <div style={{ fontFamily: "system-ui, sans-serif", lineHeight: "1.8" }}>
+        <div>
+            <div className="mb-5">
+                <Link
+                    to={`/overview?interval=${encodeURIComponent(data.interval)}`}
+                    className="mb-2 inline-flex items-center gap-1.5 rounded text-sm font-medium text-primary hover:underline"
+                >
+                    <ArrowLeft size={15} aria-hidden="true" />
+                    Overview
+                </Link>
+                <h1 className="page-title">{data.siteId || "Unknown site"}</h1>
+            </div>
             <div className="w-full mb-4 flex gap-4 flex-wrap">
-                <div className="lg:basis-1/5-gap-4 sm:basis-1/4-gap-4 basis-1/2-gap-4">
+                <div className="w-full sm:w-64">
                     <Select
-                        defaultValue={data.siteId}
+                        value={data.siteId || "@unknown"}
                         onValueChange={(site) => changeSite(site)}
                     >
-                        <SelectTrigger>
-                            <SelectValue />
+                        <SelectTrigger aria-label="Site">
+                            <SelectValue>
+                                {data.siteId || "Unknown site"}
+                            </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                             {/* SelectItem explodes if given an empty string for `value` so coerce to @unknown */}
@@ -205,12 +214,12 @@ export default function Dashboard() {
                     </Select>
                 </div>
 
-                <div className="lg:basis-1/6-gap-4 sm:basis-1/5-gap-4 basis-1/3-gap-4">
+                <div className="w-full sm:w-40">
                     <Select
-                        defaultValue={data.interval}
+                        value={data.interval}
                         onValueChange={(interval) => changeInterval(interval)}
                     >
-                        <SelectTrigger>
+                        <SelectTrigger aria-label="Date range">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>

@@ -13,10 +13,7 @@ import { SearchFilters } from "~/lib/types";
 import { requireAuth } from "~/lib/auth";
 import type { ViewsGroupedByInterval } from "~/analytics/query";
 
-export async function loader({
-    context,
-    request,
-}: LoaderFunctionArgs) {
+export async function loader({ context, request }: LoaderFunctionArgs) {
     await requireAuth(request, context.cloudflare.env);
 
     const { analyticsEngine } = context;
@@ -95,8 +92,9 @@ export const TimeSeriesCard = ({
 
     return (
         <Card>
-            <CardContent>
-                <div className="h-72 pt-6 -m-4 -mr-10 -ml-10 sm:-m-2 sm:-ml-6 sm:-mr-6">
+            <CardContent className="pt-4 sm:pt-5">
+                <h2 className="section-title mb-3">Traffic over time</h2>
+                <div className="h-64 min-w-0">
                     {chartData && (
                         <TimeSeriesChart
                             data={chartData}

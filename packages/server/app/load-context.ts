@@ -2,6 +2,12 @@ import { type AppLoadContext } from "react-router";
 import { type PlatformProxy } from "wrangler";
 import { AnalyticsEngineAPI } from "./analytics/query";
 
+declare global {
+    interface Env {
+        CF_ANALYTICS_DATASET?: string;
+    }
+}
+
 interface ExtendedEnv extends Env {
     CF_PAGES_COMMIT_SHA: string;
 }
@@ -25,6 +31,7 @@ export const getLoadContext: GetLoadContext = ({ context }) => {
     const analyticsEngine = new AnalyticsEngineAPI(
         context.cloudflare.env.CF_ACCOUNT_ID,
         context.cloudflare.env.CF_BEARER_TOKEN,
+        context.cloudflare.env.CF_ANALYTICS_DATASET,
     );
 
     return {

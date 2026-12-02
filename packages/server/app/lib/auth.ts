@@ -12,28 +12,30 @@ export function isAuthEnabled(env: Env): boolean {
     if (env.CF_AUTH_ENABLED === "false") {
         return false;
     }
-    
+
     // Explicitly enabled
     if (env.CF_AUTH_ENABLED === "true") {
         // Require both secrets to be present for auth to work
         if (!env.CF_PASSWORD_HASH || !env.CF_JWT_SECRET) {
-            throw new Error("Authentication is enabled but password secrets are missing");
+            throw new Error(
+                "Authentication is enabled but password secrets are missing",
+            );
         }
         return true;
     }
-    
+
     // If not explicitly set but password hash exists, consider auth enabled
     if (!env.CF_AUTH_ENABLED && env.CF_PASSWORD_HASH && env.CF_JWT_SECRET) {
         return true;
     }
-    
+
     return false;
 }
 
 export async function login(_request: Request, password: string, env: Env) {
     // If auth is disabled, redirect directly to dashboard
     if (!isAuthEnabled(env)) {
-        return redirect("/dashboard");
+        return redirect("/overview");
     }
 
     const isValidPassword = await bcrypt.compare(
@@ -56,7 +58,7 @@ export async function login(_request: Request, password: string, env: Env) {
         },
     );
 
-    return redirect("/dashboard", {
+    return redirect("/overview", {
         headers: {
             "Set-Cookie": createJWTCookie(token),
         },
@@ -113,10 +115,7 @@ export async function getUser(request: Request, env: Env): Promise<User> {
             return { authenticated: false };
         }
 
-        const decoded = jwt.verify(
-            token,
-            env.CF_JWT_SECRET,
-        ) as jwt.JwtPayload;
+        const decoded = jwt.verify(token, env.CF_JWT_SECRET) as jwt.JwtPayload;
 
         if (decoded.authenticated) {
             return { authenticated: true };

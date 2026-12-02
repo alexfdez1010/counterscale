@@ -13,6 +13,10 @@ import { useMemo } from "react";
 
 import { Card } from "./ui/card";
 
+const viewsColor = "#2455d6";
+const visitorsColor = "#6086eb";
+const bounceColor = "#64748b";
+
 interface TimeSeriesChartProps {
     data: Array<{
         date: string;
@@ -45,15 +49,15 @@ function CustomTooltip(props: any) {
         return (
             <Card className="p-2 shadow-lg leading-normal">
                 <div className="font-semibold">{formattedDate}</div>
-                <div className="before:content-['•'] before:text-border before:font-bold">
+                <div style={{ color: visitorsColor }}>
                     {" "}
                     {`${payload[1].value} visitors`}
                 </div>
-                <div className="before:content-['•'] before:text-barchart before:font-bold">
+                <div style={{ color: viewsColor }}>
                     {" "}
                     {`${payload[0].value} views`}
                 </div>
-                <div className="before:content-['•'] before:text-paldarkgrey before:font-bold">
+                <div style={{ color: bounceColor }}>
                     {" "}
                     {`${payload[2].value}% bounce rate`}
                 </div>
@@ -112,7 +116,7 @@ export default function TimeSeriesChart({
             ticks.push(tick);
         }
 
-        return ticks;
+        return ticks.length ? ticks : [0, 1];
     }, [data]);
 
     // omit first and last
@@ -134,61 +138,67 @@ export default function TimeSeriesChart({
                 data={data}
                 margin={{
                     top: 10,
-                    right: 30,
+                    right: 12,
                     left: 0,
                     bottom: 0,
                 }}
             >
-                <CartesianGrid strokeDasharray="3 3" />
+                <CartesianGrid vertical={false} stroke="#e9eef8" />
                 <XAxis
                     dataKey="date"
-                    // tickLine={false}
+                    tickLine={false}
+                    axisLine={false}
                     tickMargin={8}
                     ticks={xAxisTicks}
                     tickFormatter={xAxisDateFormatter}
-                    tick={{ fill: "grey", fontSize: 14 }}
+                    tick={{ fill: "#52617a", fontSize: 11 }}
                 />
 
                 {/* manually setting maxViews vs using recharts "dataMax" key cause it doesnt seem to work */}
                 <YAxis
                     yAxisId="count"
+                    width={42}
+                    axisLine={false}
                     dataKey="views"
                     domain={[0, Math.max(...yAxisCountTicks)]} // set max Y value a little higher than what was recorded
                     tickLine={false}
                     tickMargin={5}
                     ticks={yAxisCountTicks}
-                    tick={{ fill: "grey", fontSize: 14 }}
+                    tick={{ fill: "#52617a", fontSize: 11 }}
                 />
                 <YAxis
                     yAxisId="bounceRate"
                     dataKey="bounceRate"
-                    domain={[0, 120]}
+                    domain={[0, 100]}
                     hide={true}
                 />
 
                 <Tooltip content={<CustomTooltip />} />
 
-                {/* NOTE: colors defined in globals.css/tailwind.config.js */}
                 <Area
                     yAxisId="count"
                     dataKey="views"
-                    stroke="#F46A3D"
+                    stroke={viewsColor}
                     strokeWidth="2"
-                    fill="#F99C35"
+                    fill={viewsColor}
+                    fillOpacity={0.12}
+                    isAnimationActive={false}
                 />
                 <Area
                     yAxisId="count"
                     dataKey="visitors"
-                    stroke="#F46A3D"
+                    stroke={visitorsColor}
                     strokeWidth="2"
-                    fill="#f96d3e"
+                    fill="none"
+                    isAnimationActive={false}
                 />
                 <Line
                     yAxisId="bounceRate"
                     dataKey="bounceRate"
-                    stroke="#56726C"
+                    stroke={bounceColor}
                     strokeWidth="2"
                     dot={false}
+                    isAnimationActive={false}
                 />
             </ComposedChart>
         </ResponsiveContainer>

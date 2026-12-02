@@ -37,44 +37,46 @@ describe("auth", () => {
     afterEach(() => {
         vi.clearAllMocks();
     });
-    
+
     describe("isAuthEnabled", () => {
         test("should return true when CF_AUTH_ENABLED is true", () => {
             const env = {
                 ...mockEnv,
                 CF_AUTH_ENABLED: "true",
             } as Env;
-            
+
             expect(isAuthEnabled(env)).toBe(true);
         });
-        
+
         test("should return false when CF_AUTH_ENABLED is false", () => {
             const env = {
                 ...mockEnv,
                 CF_AUTH_ENABLED: "false",
             } as Env;
-            
+
             expect(isAuthEnabled(env)).toBe(false);
         });
-        
+
         test("should return true when CF_AUTH_ENABLED is not set but password secrets exist", () => {
             //@ts-expect-error emulate missing var
             const env = {
                 ...mockEnv,
                 CF_AUTH_ENABLED: undefined,
             } as Env;
-            
+
             expect(isAuthEnabled(env)).toBe(true);
         });
-        
+
         test("should throw error when CF_AUTH_ENABLED is true but password secrets are missing", () => {
             const env = {
                 CF_AUTH_ENABLED: "true",
                 CF_BEARER_TOKEN: "test-bearer-token",
                 CF_ACCOUNT_ID: "test-account-id",
             } as Env;
-            
-            expect(() => isAuthEnabled(env)).toThrow("Authentication is enabled but password secrets are missing");
+
+            expect(() => isAuthEnabled(env)).toThrow(
+                "Authentication is enabled but password secrets are missing",
+            );
         });
     });
 
@@ -102,7 +104,7 @@ describe("auth", () => {
             expect(decoded.iss).toBe("counterscale");
 
             expect(result).toEqual({
-                url: "/dashboard",
+                url: "/overview",
                 options: {
                     headers: {
                         "Set-Cookie":
@@ -125,18 +127,22 @@ describe("auth", () => {
                 mockEnv.CF_PASSWORD_HASH,
             );
         });
-        
-        test("should redirect to dashboard when auth is disabled", async () => {
+
+        test("should redirect to the overview when auth is disabled", async () => {
             const request = new Request("http://localhost");
 
-            const result = await login(request, "any-password", mockEnvAuthDisabled);
+            const result = await login(
+                request,
+                "any-password",
+                mockEnvAuthDisabled,
+            );
 
             // Should not attempt to verify password
             expect(bcrypt.compare).not.toHaveBeenCalled();
-            
+
             // Should redirect directly to dashboard without setting cookie
             expect(result).toEqual({
-                url: "/dashboard",
+                url: "/overview",
                 options: undefined,
             });
         });
@@ -235,7 +241,7 @@ describe("auth", () => {
                 options: undefined,
             });
         });
-        
+
         test("should always return authenticated user when auth is disabled", async () => {
             const request = new Request("http://localhost");
 
@@ -361,7 +367,7 @@ describe("auth", () => {
 
             expect(result).toEqual({ authenticated: false });
         });
-        
+
         test("should always return authenticated user when auth is disabled", async () => {
             const request = new Request("http://localhost");
 

@@ -1,3 +1,6 @@
+/** Site ID used by previous deployments to track visits to the dashboard. */
+export const LEGACY_DASHBOARD_SITE_ID = "counterscale-dev";
+
 export type ColumnMappingToType<
     T extends (typeof ColumnMappings)[keyof typeof ColumnMappings],
 > = T extends `blob${number}`
