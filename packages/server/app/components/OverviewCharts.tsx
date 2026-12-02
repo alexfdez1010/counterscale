@@ -10,8 +10,10 @@ import {
     XAxis,
     YAxis,
 } from "recharts";
+import type { OverviewData } from "~/analytics/overview";
 
 const colors = ["#2455d6", "#4d7bf2", "#779bf8", "#a3bbfe", "#c5d5ff"];
+const visitorsColor = "#597ed4";
 const count = new Intl.NumberFormat("en");
 const compact = new Intl.NumberFormat("en", { notation: "compact" });
 const percent = new Intl.NumberFormat("en", { style: "percent" });
@@ -111,8 +113,9 @@ export function TrafficChart({
                         type="monotone"
                         dataKey="visitors"
                         name="Visitors"
-                        stroke={colors[2]}
+                        stroke={visitorsColor}
                         strokeWidth={2.5}
+                        strokeDasharray="5 3"
                         fill="none"
                         isAnimationActive={false}
                     />
@@ -135,7 +138,7 @@ export function TrafficLegend() {
             <span className="flex items-center gap-1.5">
                 <span
                     className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: colors[2] }}
+                    style={{ backgroundColor: visitorsColor }}
                 />
                 Visitors
             </span>
@@ -151,16 +154,20 @@ export function SiteShareChart({
     total: number;
 }) {
     const activeSites = sites.filter((site) => site.views > 0);
-    const groups = activeSites.slice(0, 4).map(({ siteId, views }) => ({
-        label: siteId || "Unknown site",
-        views,
-    }));
+    const listedCount =
+        activeSites.length > colors.length ? colors.length - 1 : colors.length;
+    const groups = activeSites
+        .slice(0, listedCount)
+        .map(({ siteId, views }) => ({
+            label: siteId || "Unknown site",
+            views,
+        }));
     const otherSites = activeSites.length - groups.length;
     if (otherSites > 0) {
         groups.push({
             label: `${otherSites} other ${otherSites === 1 ? "site" : "sites"}`,
             views: activeSites
-                .slice(4)
+                .slice(listedCount)
                 .reduce((sum, site) => sum + site.views, 0),
         });
     }
@@ -209,5 +216,92 @@ export function SiteShareChart({
                 ))}
             </ul>
         </>
+    );
+}
+
+export function SiteTrend({ views }: { views: number[] }) {
+    const bucketSize = Math.ceil(views.length / 14) || 1;
+    const bars = [];
+    for (let index = 0; index < views.length; index += bucketSize) {
+        bars.push(
+            views
+                .slice(index, index + bucketSize)
+                .reduce((sum, value) => sum + value, 0),
+        );
+    }
+
+    const peak = Math.max(1, ...bars);
+    return (
+        <div
+            className="flex h-6 w-[84px] items-end gap-[2px] sm:w-24"
+            aria-hidden="true"
+        >
+            {bars.map((views, index) => (
+                <span
+                    key={index}
+                    className={
+                        views === 0
+                            ? "flex-1 rounded-[1px] bg-border"
+                            : "flex-1 rounded-[1px] bg-[#6b8ee4]"
+                    }
+                    style={{ height: Math.max(2, (24 * views) / peak) }}
+                />
+            ))}
+        </div>
+    );
+}
+
+export function TrafficSources({
+    sources,
+}: {
+    sources: OverviewData["sources"];
+}) {
+    const total = sources.reduce((sum, row) => sum + row.visitors, 0);
+    if (!total)
+        return (
+            <p className="text-sm text-muted-foreground">
+                No visitors in this period
+            </p>
+        );
+
+    const rows = sources.slice(0, 5);
+    const shown = rows.reduce((sum, row) => sum + row.visitors, 0);
+    const bars = rows.map(({ source, visitors }) => ({
+        key: `source:${source ?? ""}`,
+        label: source ?? "Direct / unattributed",
+        visitors,
+    }));
+    if (shown < total) {
+        bars.push({
+            key: "other",
+            label: "Other sources",
+            visitors: total - shown,
+        });
+    }
+
+    return (
+        <ul className="grid gap-3.5">
+            {bars.map(({ key, label, visitors }) => (
+                <li key={key} className="grid gap-1.5">
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
+                        <span className="min-w-0 truncate" title={label}>
+                            {label}
+                        </span>
+                        <span className="shrink-0 font-medium tabular-nums">
+                            {count.format(visitors)}
+                        </span>
+                    </div>
+                    <div
+                        className="h-1.5 overflow-hidden rounded-full bg-muted"
+                        aria-hidden="true"
+                    >
+                        <div
+                            className="h-full rounded-full bg-primary"
+                            style={{ width: `${(100 * visitors) / total}%` }}
+                        />
+                    </div>
+                </li>
+            ))}
+        </ul>
     );
 }

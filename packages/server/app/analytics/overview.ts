@@ -8,9 +8,15 @@ export const overviewPeriods = [
 export type OverviewPeriod = (typeof overviewPeriods)[number];
 
 export interface OverviewData {
-    sites: { siteId: string; views: number; visitors: number }[];
+    sites: {
+        siteId: string;
+        views: number;
+        visitors: number;
+        trend: number[];
+    }[];
     trend: { date: string; views: number; visitors: number }[];
     pages: { siteId: string; path: string; views: number }[];
+    sources: { source: string | null; visitors: number }[];
 }
 
 export function getOverviewPeriod(value: string | null): OverviewPeriod {

@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 import styles from "./globals.css?url";
-import { BarChart3, Github, LogOut, Settings2 } from "lucide-react";
 import { LoaderFunctionArgs, type LinksFunction } from "react-router";
 
 import {
     Links,
     Link,
+    Form,
     Meta,
     Outlet,
     Scripts,
@@ -130,10 +130,15 @@ export default function App() {
                 <div className="app-width flex min-h-16 items-center justify-between gap-3">
                     <Link
                         to={authenticated ? "/overview" : "/"}
-                        className="inline-flex items-center gap-2.5 rounded-lg text-base font-bold tracking-tight sm:text-lg"
+                        className="inline-flex items-center gap-2 rounded-md text-base font-bold tracking-[-0.035em] sm:text-lg"
                     >
-                        <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-primary text-primary-foreground sm:h-9 sm:w-9">
-                            <BarChart3 size={19} aria-hidden="true" />
+                        <span
+                            className="flex h-[18px] items-end gap-[2px]"
+                            aria-hidden="true"
+                        >
+                            <span className="h-[7px] w-1 rounded-[1px] bg-[#93adf2]" />
+                            <span className="h-3 w-1 rounded-[1px] bg-[#6186e6]" />
+                            <span className="h-[18px] w-1 rounded-[1px] bg-primary" />
                         </span>
                         Counterscale
                     </Link>
@@ -143,11 +148,9 @@ export default function App() {
                     >
                         <a
                             href={repository}
-                            aria-label="GitHub"
-                            title="GitHub"
-                            className="header-link"
+                            className="header-link hidden sm:inline-flex"
                         >
-                            <Github size={17} aria-hidden="true" />
+                            GitHub
                         </a>
                         {authenticated && (
                             <>
@@ -155,24 +158,23 @@ export default function App() {
                                     href="/admin-redirect"
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    aria-label="Admin"
-                                    title="Admin"
                                     className="header-link"
                                 >
-                                    <Settings2 size={17} aria-hidden="true" />
+                                    Admin
                                 </a>
                                 {data.isAuthEnabled && (
-                                    <a
-                                        href="/logout"
-                                        aria-label="Logout"
-                                        title="Logout"
-                                        className="header-link"
+                                    <Form
+                                        action="/logout"
+                                        method="post"
+                                        reloadDocument
                                     >
-                                        <LogOut size={17} aria-hidden="true" />
-                                        <span className="hidden sm:inline">
-                                            Logout
-                                        </span>
-                                    </a>
+                                        <button
+                                            type="submit"
+                                            className="header-link"
+                                        >
+                                            Log out
+                                        </button>
+                                    </Form>
                                 )}
                             </>
                         )}

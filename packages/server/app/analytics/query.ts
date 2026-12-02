@@ -221,6 +221,8 @@ export class AnalyticsEngineAPI {
         const inPeriod = `timestamp >= toDateTime('${sqlDate(start)}')`;
         const site = ColumnMappings.siteId;
         const path = ColumnMappings.path;
+        const referrer = ColumnMappings.referrer;
+        const campaignSource = ColumnMappings.utmSource;
         const isVisitor = `${ColumnMappings.newVisitor} = 1`;
         const recorded = `timestamp < toDateTime('${sqlDate(end)}')
             AND ${site} != '${LEGACY_DASHBOARD_SITE_ID}'`;
@@ -242,7 +244,7 @@ export class AnalyticsEngineAPI {
         };
 
         type Counts = { views: number; visitors: number };
-        const [siteRows, trendRows, pageRows] = await Promise.all([
+        const [siteRows, trendRows, pageRows, sourceRows] = await Promise.all([
             // Look back through retention to keep sites with no recent traffic visible.
             read<Counts & { siteId: string }>(`
                 SELECT ${site} AS siteId,
@@ -254,13 +256,14 @@ export class AnalyticsEngineAPI {
                 GROUP BY siteId
                 ORDER BY views DESC, siteId ASC
             `),
-            read<Counts & { bucket: string }>(`
-                SELECT toStartOfInterval(timestamp, INTERVAL '1' ${bucketUnit}) AS bucket,
+            read<Counts & { siteId: string; bucket: string }>(`
+                SELECT ${site} AS siteId,
+                    toStartOfInterval(timestamp, INTERVAL '1' ${bucketUnit}) AS bucket,
                     SUM(_sample_interval) AS views,
                     sumIf(_sample_interval, ${isVisitor}) AS visitors
                 FROM ${this.dataset}
                 WHERE ${inPeriod} AND ${recorded}
-                GROUP BY bucket
+                GROUP BY siteId, bucket
                 ORDER BY bucket ASC
             `),
             read<{ siteId: string; path: string; views: number }>(`
@@ -271,37 +274,79 @@ export class AnalyticsEngineAPI {
                 ORDER BY views DESC, siteId ASC, path ASC
                 LIMIT 8
             `),
+            read<{ referrer: string; utmSource: string; visitors: number }>(`
+                SELECT ${referrer} AS referrer, ${campaignSource} AS utmSource,
+                    SUM(_sample_interval) AS visitors
+                FROM ${this.dataset}
+                WHERE ${inPeriod} AND ${recorded} AND ${isVisitor}
+                GROUP BY referrer, utmSource
+            `),
         ]);
 
         const counts = (row?: Counts) => ({
             views: Number(row?.views ?? 0),
             visitors: Number(row?.visitors ?? 0),
         });
-        const sites = siteRows.map((row) => ({
-            siteId: row.siteId,
-            ...counts(row),
-        }));
-        const trendByBucket = new Map(
-            trendRows.map((row) => [row.bucket, row]),
-        );
+        const bySite = new Map<string, Map<string, number>>();
+        const trendByBucket = new Map<string, Counts>();
+        for (const row of trendRows) {
+            const values = counts(row);
+            const total = trendByBucket.get(row.bucket) ?? counts();
+            total.views += values.views;
+            total.visitors += values.visitors;
+            trendByBucket.set(row.bucket, total);
+
+            const buckets = bySite.get(row.siteId) ?? new Map<string, number>();
+            buckets.set(row.bucket, values.views);
+            bySite.set(row.siteId, buckets);
+        }
+
+        const keys: string[] = [];
         const trend = [];
         for (
             let bucket = Math.floor(start / bucketSize) * bucketSize;
             bucket < end;
             bucket += bucketSize
         ) {
+            const key = sqlDate(bucket);
+            keys.push(key);
             trend.push({
                 date: new Date(bucket).toISOString(),
-                ...counts(trendByBucket.get(sqlDate(bucket))),
+                ...counts(trendByBucket.get(key)),
             });
         }
+
+        const sourceCounts = new Map<string | null, number>();
+        for (const row of sourceRows) {
+            let source = row.utmSource.trim() || row.referrer.trim();
+            if (/^https?:\/\//i.test(source)) {
+                try {
+                    source = new URL(source).hostname;
+                } catch {
+                    source = "";
+                }
+            }
+            const label = source.toLowerCase().replace(/^www\./, "") || null;
+            sourceCounts.set(
+                label,
+                (sourceCounts.get(label) ?? 0) + Number(row.visitors),
+            );
+        }
+
         return {
-            sites,
+            sites: siteRows.map((row) => ({
+                siteId: row.siteId,
+                ...counts(row),
+                trend: keys.map((key) => bySite.get(row.siteId)?.get(key) ?? 0),
+            })),
             trend,
             pages: pageRows.map((row) => ({
                 ...row,
                 views: Number(row.views),
             })),
+            sources: [...sourceCounts]
+                .map(([source, visitors]) => ({ source, visitors }))
+                .sort((a, b) => b.visitors - a.visitors),
         };
     }
 

@@ -92,9 +92,13 @@ describe("Root", () => {
 
         await waitFor(() => screen.getByText("ABC123"));
 
-        const logoutLink = screen.getByText("Logout");
-        expect(logoutLink).toBeInTheDocument();
-        expect(logoutLink.closest("a")).toHaveAttribute("href", "/logout");
+        const logoutButton = screen.getByRole("button", { name: "Log out" });
+        expect(logoutButton).toBeInTheDocument();
+        expect(logoutButton.closest("form")).toHaveAttribute(
+            "action",
+            "/logout",
+        );
+        expect(logoutButton.closest("form")).toHaveAttribute("method", "post");
     });
 });
 

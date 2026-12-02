@@ -368,11 +368,12 @@ describe("AnalyticsEngineAPI", () => {
     });
 
     describe("getOverview", () => {
-        test("keeps inactive sites and fills empty time buckets", async () => {
+        test("combines site trends and sources and keeps inactive sites", async () => {
             fetch.mockResolvedValueOnce(
                 createFetchResponse({
                     data: [
                         { siteId: "example.com", views: "12", visitors: "9" },
+                        { siteId: "other.com", views: "3", visitors: "2" },
                         { siteId: "inactive.com", views: "0", visitors: "0" },
                     ],
                 }),
@@ -381,9 +382,16 @@ describe("AnalyticsEngineAPI", () => {
                 createFetchResponse({
                     data: [
                         {
+                            siteId: "example.com",
                             bucket: "2026-02-02 12:00:00",
                             views: "12",
                             visitors: "9",
+                        },
+                        {
+                            siteId: "other.com",
+                            bucket: "2026-02-02 12:00:00",
+                            views: "3",
+                            visitors: "2",
                         },
                     ],
                 }),
@@ -395,14 +403,40 @@ describe("AnalyticsEngineAPI", () => {
                     ],
                 }),
             );
+            fetch.mockResolvedValueOnce(
+                createFetchResponse({
+                    data: [
+                        {
+                            referrer: "https://www.search.example/page",
+                            utmSource: "",
+                            visitors: "3",
+                        },
+                        {
+                            referrer: "https://search.example",
+                            utmSource: "",
+                            visitors: "2",
+                        },
+                        {
+                            referrer: "https://search.example",
+                            utmSource: "Newsletter",
+                            visitors: "4",
+                        },
+                        { referrer: "", utmSource: "", visitors: "2" },
+                    ],
+                }),
+            );
 
             const result = await api.getOverview(
                 getOverviewPeriod("1d"),
                 Date.parse("2026-02-02T13:03:00Z"),
             );
-            expect(result.sites).toEqual([
+            expect(result.sites.map(({ trend, ...site }) => site)).toEqual([
                 { siteId: "example.com", views: 12, visitors: 9 },
+                { siteId: "other.com", views: 3, visitors: 2 },
                 { siteId: "inactive.com", views: 0, visitors: 0 },
+            ]);
+            expect(result.sites.map(({ trend }) => trend.at(-1))).toEqual([
+                12, 3, 0,
             ]);
             expect(result.trend).toHaveLength(24);
             expect(result.trend[0]).toEqual({
@@ -412,11 +446,16 @@ describe("AnalyticsEngineAPI", () => {
             });
             expect(result.trend.at(-1)).toEqual({
                 date: "2026-02-02T12:00:00.000Z",
-                views: 12,
-                visitors: 9,
+                views: 15,
+                visitors: 11,
             });
             expect(result.pages).toEqual([
                 { siteId: "example.com", path: "/docs", views: 12 },
+            ]);
+            expect(result.sources).toEqual([
+                { source: "search.example", visitors: 5 },
+                { source: "newsletter", visitors: 4 },
+                { source: null, visitors: 2 },
             ]);
             expect(fetch.mock.calls[0][1].body).toContain(
                 "2025-11-04 13:00:00",

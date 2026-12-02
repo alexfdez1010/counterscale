@@ -13,32 +13,28 @@ const PaginationButtons: React.FC<PaginationButtonsProps> = ({
     hasMore,
     handlePagination,
 }) => {
+    const control =
+        "inline-flex h-8 w-8 items-center justify-center rounded-md text-primary hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent";
+
     return (
-        <div className="p-2 pr-0 grid grid-cols-[auto,2rem,2rem] text-right">
-            <div></div>
+        <div className="flex justify-end gap-1 px-2 py-1">
             <button
-                onClick={() => {
-                    if (page > 1) handlePagination(page - 1);
-                }}
-                className={
-                    page > 1
-                        ? `text-primary hover:cursor-pointer`
-                        : `text-orange-300`
-                }
+                type="button"
+                aria-label="Previous page"
+                disabled={page <= 1}
+                onClick={() => handlePagination(page - 1)}
+                className={control}
             >
-                <ArrowLeft />
+                <ArrowLeft size={17} aria-hidden="true" />
             </button>
             <button
-                onClick={() => {
-                    if (hasMore) handlePagination(page + 1);
-                }}
-                className={
-                    hasMore
-                        ? "text-primary hover:cursor-pointer"
-                        : "text-orange-300"
-                }
+                type="button"
+                aria-label="Next page"
+                disabled={!hasMore}
+                onClick={() => handlePagination(page + 1)}
+                className={control}
             >
-                <ArrowRight />
+                <ArrowRight size={17} aria-hidden="true" />
             </button>
         </div>
     );

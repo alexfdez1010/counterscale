@@ -1,4 +1,3 @@
-import { LockKeyhole } from "lucide-react";
 import {
     Form,
     redirect,
@@ -45,9 +44,6 @@ export default function Index() {
     return (
         <div className="grid min-h-[65vh] place-items-center py-8">
             <Card className="w-full max-w-[410px] p-6 sm:p-8">
-                <span className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-primary">
-                    <LockKeyhole size={21} aria-hidden="true" />
-                </span>
                 <h1 className="page-title mb-6">Sign in</h1>
                 <Form method="post" className="space-y-4">
                     <div className="space-y-2">

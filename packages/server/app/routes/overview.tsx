@@ -1,4 +1,3 @@
-import { ArrowUpRight, Eye, Globe2, Users, Search } from "lucide-react";
 import { useState } from "react";
 import {
     Link,
@@ -16,8 +15,10 @@ import {
 } from "~/analytics/overview";
 import {
     SiteShareChart,
+    SiteTrend,
     TrafficChart,
     TrafficLegend,
+    TrafficSources,
 } from "~/components/OverviewCharts";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -52,7 +53,8 @@ const number = new Intl.NumberFormat("en");
 const siteName = (id: string) => id || "Unknown site";
 
 export default function Overview() {
-    const { interval, sites, trend, pages } = useLoaderData<typeof loader>();
+    const { interval, sites, trend, pages, sources } =
+        useLoaderData<typeof loader>();
     const navigation = useNavigation();
     const [search, setSearch] = useState("");
     const pending =
@@ -77,17 +79,15 @@ export default function Overview() {
             .includes(search.trim().toLowerCase()),
     );
     const metrics = [
-        { title: "Pageviews", value: totals.views, Icon: Eye },
+        { title: "Pageviews", value: totals.views, primary: true },
         {
             title: "Visitors",
             value: totals.visitors,
-            Icon: Users,
             hint: "Sum of daily visitor counts across sites",
         },
         {
             title: "Active sites",
             value: totals.active,
-            Icon: Globe2,
             hint: `of ${number.format(sites.length)} tracked`,
         },
     ];
@@ -122,29 +122,25 @@ export default function Overview() {
                 className={`space-y-5 transition-opacity sm:space-y-6 ${pending ? "opacity-[.55]" : ""}`}
                 aria-busy={pending}
             >
-                <dl className="grid gap-2 min-[360px]:grid-cols-3 sm:gap-4">
-                    {metrics.map(({ title, value, Icon, hint }) => (
-                        <Card
-                            key={title}
-                            className="relative min-w-0 px-3 py-3.5 sm:px-5 sm:py-5"
-                        >
+                <dl className="grid grid-cols-3 gap-x-1.5 rounded-2xl bg-card px-3 py-4 shadow-[0_1px_3px_#1c38700d] sm:gap-7 sm:px-6 sm:py-5">
+                    {metrics.map(({ title, value, hint, primary }) => (
+                        <div key={title} className="min-w-0">
                             <dt className="text-xs font-semibold text-muted-foreground sm:text-sm">
                                 {title}
                             </dt>
                             <dd title={title === "Visitors" ? hint : undefined}>
-                                <span className="mt-1.5 block break-words text-[clamp(1.05rem,3.8vw,1.5rem)] font-semibold leading-tight tracking-tight tabular-nums sm:mt-2 sm:text-4xl">
+                                <span
+                                    className={`mt-1.5 inline-block max-w-full break-words text-[clamp(1.15rem,4.4vw,1.6rem)] font-semibold leading-tight tracking-tight tabular-nums sm:mt-2 sm:text-[2.4rem] ${primary ? "text-primary" : ""}`}
+                                >
                                     {number.format(value)}
                                 </span>
                                 {title === "Active sites" && (
-                                    <span className="mt-1 block text-[11px] leading-tight text-muted-foreground sm:text-xs">
+                                    <span className="block text-[10px] leading-tight text-muted-foreground sm:ml-2 sm:inline sm:text-xs">
                                         {hint}
                                     </span>
                                 )}
                             </dd>
-                            <span className="absolute right-4 top-4 hidden h-9 w-9 items-center justify-center rounded-xl bg-accent text-primary sm:inline-flex">
-                                <Icon size={17} aria-hidden="true" />
-                            </span>
-                        </Card>
+                        </div>
                     ))}
                 </dl>
 
@@ -173,12 +169,11 @@ export default function Overview() {
                             </p>
                         )}
                     </Card>
-                    <Card className="min-w-0 self-start p-4 sm:p-5 lg:order-3 lg:col-span-8">
-                        <div className="mb-4 flex min-h-9 flex-wrap items-center justify-between gap-2">
-                            <h2 className="section-title">Sites</h2>
-                            {sites.length > 4 && (
-                                <label className="flex min-h-9 max-w-full items-center gap-2 rounded-lg bg-muted px-3 text-muted-foreground focus-within:ring-2 focus-within:ring-ring">
-                                    <Search size={15} aria-hidden="true" />
+                    <div className="grid min-w-0 gap-5 self-start lg:order-3 lg:col-span-8 lg:gap-6">
+                        <Card className="min-w-0 p-4 sm:p-5">
+                            <div className="mb-4 flex min-h-9 flex-wrap items-center justify-between gap-2">
+                                <h2 className="section-title">Sites</h2>
+                                {sites.length > 4 && (
                                     <input
                                         type="search"
                                         aria-label="Search sites"
@@ -187,83 +182,99 @@ export default function Overview() {
                                         onChange={(event) =>
                                             setSearch(event.currentTarget.value)
                                         }
-                                        className="w-32 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                                        className="min-h-9 w-36 max-w-full rounded-lg bg-muted px-3 text-sm text-foreground placeholder:text-muted-foreground"
                                     />
-                                </label>
-                            )}
-                        </div>
-                        {visibleSites.length > 0 ? (
-                            <table className="w-full table-fixed text-left text-xs sm:text-sm">
-                                <thead className="text-xs font-medium text-muted-foreground">
-                                    <tr>
-                                        <th
-                                            scope="col"
-                                            className="pb-2 font-medium"
-                                        >
-                                            Site
-                                        </th>
-                                        <th
-                                            scope="col"
-                                            className="w-[70px] pb-2 pr-2 text-right font-medium sm:w-24"
-                                        >
-                                            Pageviews
-                                        </th>
-                                        <th
-                                            scope="col"
-                                            className="w-[64px] pb-2 pr-2 text-right font-medium sm:w-24"
-                                        >
-                                            Visitors
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {visibleSites.map((site) => (
-                                        <tr
-                                            key={site.siteId}
-                                            className="group hover:bg-muted/70"
-                                        >
+                                )}
+                            </div>
+                            {visibleSites.length > 0 ? (
+                                <table className="w-full table-fixed text-left text-xs sm:text-sm">
+                                    <thead className="text-xs font-medium text-muted-foreground">
+                                        <tr>
                                             <th
-                                                scope="row"
-                                                className="font-medium"
+                                                scope="col"
+                                                className="pb-2 font-medium"
                                             >
-                                                <Link
-                                                    to={`/dashboard?${new URLSearchParams({ site: site.siteId || "@unknown", interval })}`}
-                                                    className="flex min-h-11 items-center gap-2 rounded-md py-1.5 text-foreground hover:text-primary sm:gap-2.5"
-                                                >
-                                                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
-                                                        <Globe2
-                                                            size={14}
-                                                            aria-hidden="true"
-                                                        />
-                                                    </span>
-                                                    <span className="min-w-0 break-words">
-                                                        {siteName(site.siteId)}
-                                                    </span>
-                                                    <ArrowUpRight
-                                                        size={13}
-                                                        className="hidden shrink-0 text-muted-foreground sm:block"
-                                                        aria-hidden="true"
-                                                    />
-                                                </Link>
+                                                Site
                                             </th>
-                                            <td className="break-all pr-2 text-right font-semibold tabular-nums">
-                                                {number.format(site.views)}
-                                            </td>
-                                            <td className="break-all pr-2 text-right tabular-nums text-muted-foreground">
-                                                {number.format(site.visitors)}
-                                            </td>
+                                            <th
+                                                scope="col"
+                                                className="hidden w-28 pb-2 text-left font-medium sm:table-cell"
+                                            >
+                                                Pageview trend
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className="w-[70px] pb-2 pr-2 text-right font-medium sm:w-24"
+                                            >
+                                                Pageviews
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className="w-[64px] pb-2 pr-2 text-right font-medium sm:w-24"
+                                            >
+                                                Visitors
+                                            </th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        ) : (
-                            <p className="py-5 text-sm text-muted-foreground">
-                                {sites.length
-                                    ? "No sites match your search"
-                                    : "No sites have recorded traffic yet"}
+                                    </thead>
+                                    <tbody>
+                                        {visibleSites.map((site) => (
+                                            <tr
+                                                key={site.siteId}
+                                                className="hover:bg-muted/70"
+                                            >
+                                                <th
+                                                    scope="row"
+                                                    className="font-medium"
+                                                >
+                                                    <Link
+                                                        to={`/dashboard?${new URLSearchParams({ site: site.siteId || "@unknown", interval })}`}
+                                                        className="inline-flex min-h-11 max-w-full flex-col justify-center gap-1 rounded-md py-1.5 text-primary hover:underline"
+                                                    >
+                                                        <span className="min-w-0 break-words">
+                                                            {siteName(
+                                                                site.siteId,
+                                                            )}
+                                                        </span>
+                                                    </Link>
+                                                    <div className="mb-2 sm:hidden">
+                                                        <SiteTrend
+                                                            views={site.trend}
+                                                        />
+                                                    </div>
+                                                </th>
+                                                <td className="hidden sm:table-cell">
+                                                    <SiteTrend
+                                                        views={site.trend}
+                                                    />
+                                                </td>
+                                                <td className="break-all pr-2 text-right font-semibold tabular-nums">
+                                                    {number.format(site.views)}
+                                                </td>
+                                                <td className="break-all pr-2 text-right tabular-nums text-muted-foreground">
+                                                    {number.format(
+                                                        site.visitors,
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            ) : (
+                                <p className="py-5 text-sm text-muted-foreground">
+                                    {sites.length
+                                        ? "No sites match your search"
+                                        : "No sites have recorded traffic yet"}
+                                </p>
+                            )}
+                        </Card>
+                        <Card className="min-w-0 p-4 sm:p-5">
+                            <h2 className="section-title">Traffic sources</h2>
+                            <p className="mb-4 mt-0.5 text-xs text-muted-foreground">
+                                Visitors by campaign source or referring site
                             </p>
-                        )}
-                    </Card>
+                            <TrafficSources sources={sources} />
+                        </Card>
+                    </div>
                     <Card className="min-w-0 p-4 sm:p-5 lg:order-2 lg:col-span-4">
                         <h2 className="section-title mb-4">
                             Pageviews by site
