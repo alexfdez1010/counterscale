@@ -21,11 +21,7 @@ const TableHeader = React.forwardRef<
     HTMLTableSectionElement,
     React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-    <div
-        ref={ref}
-        className={cn("[&_tr]:border-b grid", className)}
-        {...props}
-    />
+    <div ref={ref} className={cn("grid", className)} {...props} />
 ));
 TableHeader.displayName = "TableHeader";
 
@@ -33,11 +29,7 @@ const TableBody = React.forwardRef<
     HTMLTableSectionElement,
     React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-    <div
-        ref={ref}
-        className={cn("[&_tr:last-child]:border-0", className)}
-        {...props}
-    />
+    <div ref={ref} className={cn("grid gap-1", className)} {...props} />
 ));
 TableBody.displayName = "TableBody";
 
@@ -47,10 +39,7 @@ const TableFooter = React.forwardRef<
 >(({ className, ...props }, ref) => (
     <div
         ref={ref}
-        className={cn(
-            "border-t bg-muted/50 font-medium [&>tr]:last:border-b-0",
-            className,
-        )}
+        className={cn("bg-muted/50 font-medium", className)}
         {...props}
     />
 ));
@@ -58,22 +47,22 @@ TableFooter.displayName = "TableFooter";
 
 const TableRow = React.forwardRef<
     HTMLTableRowElement,
-    React.HTMLAttributes<HTMLTableRowElement> & { width?: string } // Add 'width' property to the type definition
->(({ className, ...props }, ref) => {
-    const { width } = props;
+    React.HTMLAttributes<HTMLTableRowElement> & { width?: string }
+>(({ className, width, style, ...props }, ref) => {
     return (
         <div
             ref={ref}
             className={cn(
-                `grid border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted`,
+                "grid items-center rounded-lg transition-colors hover:bg-muted/60 data-[state=selected]:bg-muted",
                 className,
             )}
             style={
                 width !== undefined
                     ? {
-                          background: `linear-gradient(90deg, hsl(var(--barchart)) ${width}, transparent ${width})`,
+                          background: `linear-gradient(90deg, hsl(var(--barchart) / 0.72) ${width}, transparent ${width})`,
+                          ...style,
                       }
-                    : {}
+                    : style
             }
             {...props}
         />
@@ -88,7 +77,7 @@ const TableHead = React.forwardRef<
     <div
         ref={ref}
         className={cn(
-            "p-3 text-left align-middle font-medium [&:has([role=checkbox])]:pr-0",
+            "px-2.5 py-2 text-left align-middle font-medium [&:has([role=checkbox])]:pr-0",
             className,
         )}
         {...props}
@@ -103,7 +92,7 @@ const TableCell = React.forwardRef<
     <div
         ref={ref}
         className={cn(
-            "p-3 align-middle [&:has([role=checkbox])]:pr-0",
+            "px-2.5 py-2 align-middle [&:has([role=checkbox])]:pr-0",
             className,
         )}
         {...props}

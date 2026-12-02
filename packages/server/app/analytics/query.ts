@@ -10,6 +10,7 @@ import type {
     AudienceDimension,
     OverviewData,
     OverviewPeriod,
+    TrafficChannel,
 } from "./overview";
 
 import dayjs from "dayjs";
@@ -85,6 +86,42 @@ export function intervalToSql(
             endIntervalSql = `toStartOfInterval(NOW(), INTERVAL '${bucketIntervalMinutes}' MINUTE)`;
     }
     return { startIntervalSql, endIntervalSql };
+}
+
+export function previousIntervalToSql(
+    interval: string,
+    tz?: string,
+    bucketIntervalMinutes: number = 5,
+): { startIntervalSql: string; endIntervalSql: string } | null {
+    switch (interval) {
+        case "today": {
+            const prevEnd = dayjs().tz(tz).subtract(1, "day");
+            const prevStart = prevEnd.startOf("day");
+            return {
+                startIntervalSql: `toDateTime('${prevStart.utc().format("YYYY-MM-DD HH:mm:ss")}')`,
+                endIntervalSql: `toDateTime('${prevEnd.utc().format("YYYY-MM-DD HH:mm:ss")}')`,
+            };
+        }
+        case "yesterday": {
+            const start = dayjs().tz(tz).startOf("day").subtract(2, "day");
+            const end = dayjs().tz(tz).startOf("day").subtract(1, "day");
+            return {
+                startIntervalSql: `toDateTime('${start.utc().format("YYYY-MM-DD HH:mm:ss")}')`,
+                endIntervalSql: `toDateTime('${end.utc().format("YYYY-MM-DD HH:mm:ss")}')`,
+            };
+        }
+        case "1d":
+        case "7d":
+        case "30d": {
+            const days = Number(interval.split("d")[0]);
+            return {
+                startIntervalSql: `toStartOfInterval(NOW() - INTERVAL '${days * 2}' DAY, INTERVAL '${bucketIntervalMinutes}' MINUTE)`,
+                endIntervalSql: `toStartOfInterval(NOW() - INTERVAL '${days}' DAY, INTERVAL '${bucketIntervalMinutes}' MINUTE)`,
+            };
+        }
+        default:
+            return null;
+    }
 }
 
 /**
@@ -229,6 +266,11 @@ export class AnalyticsEngineAPI {
         const referrer = ColumnMappings.referrer;
         const campaignSource = ColumnMappings.utmSource;
         const isVisitor = `${ColumnMappings.newVisitor} = 1`;
+        const bouncePos = `${ColumnMappings.bounce} = 1`;
+        const bounceNeg = `${ColumnMappings.bounce} = -1`;
+        const hasPrevious = period.days <= 30;
+        const prevStart = start - period.days * day;
+        const inPrev = `timestamp >= toDateTime('${sqlDate(prevStart)}') AND timestamp < toDateTime('${sqlDate(start)}')`;
         const recorded = `timestamp < toDateTime('${sqlDate(end)}')
             AND ${site} != '${LEGACY_DASHBOARD_SITE_ID}'`;
 
@@ -248,14 +290,28 @@ export class AnalyticsEngineAPI {
             return ((await response.json()) as AnalyticsQueryResult<Row>).data;
         };
 
-        type Counts = { views: number; visitors: number };
+        type Counts = { views: number; visitors: number; bounces: number };
+        type SiteRow = Counts & {
+            siteId: string;
+            previousViews?: number;
+            previousVisitors?: number;
+            previousBounces?: number;
+        };
+        const previousSiteColumns = hasPrevious
+            ? `,
+                    sumIf(_sample_interval, ${inPrev}) AS previousViews,
+                    sumIf(_sample_interval, ${inPrev} AND ${isVisitor}) AS previousVisitors,
+                    sumIf(_sample_interval, ${inPrev} AND ${bouncePos}) - sumIf(_sample_interval, ${inPrev} AND ${bounceNeg}) AS previousBounces`
+            : "";
+
         const [siteRows, trendRows, pageRows, sourceRows, audienceRows] =
             await Promise.all([
                 // Look back through retention to keep sites with no recent traffic visible.
-                read<Counts & { siteId: string }>(`
+                read<SiteRow>(`
                 SELECT ${site} AS siteId,
                     sumIf(_sample_interval, ${inPeriod}) AS views,
-                    sumIf(_sample_interval, ${inPeriod} AND ${isVisitor}) AS visitors
+                    sumIf(_sample_interval, ${inPeriod} AND ${isVisitor}) AS visitors,
+                    sumIf(_sample_interval, ${inPeriod} AND ${bouncePos}) - sumIf(_sample_interval, ${inPeriod} AND ${bounceNeg}) AS bounces${previousSiteColumns}
                 FROM ${this.dataset}
                 WHERE timestamp >= toDateTime('${sqlDate(end - 90 * day)}')
                     AND ${recorded}
@@ -266,14 +322,22 @@ export class AnalyticsEngineAPI {
                 SELECT ${site} AS siteId,
                     toStartOfInterval(timestamp, INTERVAL '1' ${bucketUnit}) AS bucket,
                     SUM(_sample_interval) AS views,
-                    sumIf(_sample_interval, ${isVisitor}) AS visitors
+                    sumIf(_sample_interval, ${isVisitor}) AS visitors,
+                    sumIf(_sample_interval, ${bouncePos}) - sumIf(_sample_interval, ${bounceNeg}) AS bounces
                 FROM ${this.dataset}
                 WHERE ${inPeriod} AND ${recorded}
                 GROUP BY siteId, bucket
                 ORDER BY bucket ASC
             `),
-                read<{ siteId: string; path: string; views: number }>(`
-                SELECT ${site} AS siteId, ${path} AS path, SUM(_sample_interval) AS views
+                read<{
+                    siteId: string;
+                    path: string;
+                    views: number;
+                    visitors: number;
+                }>(`
+                SELECT ${site} AS siteId, ${path} AS path,
+                    SUM(_sample_interval) AS views,
+                    sumIf(_sample_interval, ${isVisitor}) AS visitors
                 FROM ${this.dataset}
                 WHERE ${inPeriod} AND ${recorded}
                 GROUP BY siteId, path
@@ -284,11 +348,13 @@ export class AnalyticsEngineAPI {
                     referrer: string;
                     utmSource: string;
                     visitors: number;
+                    views: number;
                 }>(`
                 SELECT ${referrer} AS referrer, ${campaignSource} AS utmSource,
-                    SUM(_sample_interval) AS visitors
+                    sumIf(_sample_interval, ${isVisitor}) AS visitors,
+                    SUM(_sample_interval) AS views
                 FROM ${this.dataset}
-                WHERE ${inPeriod} AND ${recorded} AND ${isVisitor}
+                WHERE ${inPeriod} AND ${recorded}
                 GROUP BY referrer, utmSource
             `),
                 read<{
@@ -309,17 +375,34 @@ export class AnalyticsEngineAPI {
             `),
             ]);
 
-        const counts = (row?: Counts) => ({
-            views: Number(row?.views ?? 0),
-            visitors: Number(row?.visitors ?? 0),
-        });
+        const clampBounces = (raw: number | string | undefined, visitors: number) =>
+            Math.max(0, Math.min(visitors, Number(raw ?? 0)));
+
+        const counts = (row?: Partial<Counts>): Counts => {
+            const visitors = Number(row?.visitors ?? 0);
+            return {
+                views: Number(row?.views ?? 0),
+                visitors,
+                bounces: clampBounces(row?.bounces, visitors),
+            };
+        };
+
         const bySite = new Map<string, Map<string, number>>();
         const trendByBucket = new Map<string, Counts>();
         for (const row of trendRows) {
-            const values = counts(row);
-            const total = trendByBucket.get(row.bucket) ?? counts();
+            const values = {
+                views: Number(row.views ?? 0),
+                visitors: Number(row.visitors ?? 0),
+                bounces: Number(row.bounces ?? 0),
+            };
+            const total = trendByBucket.get(row.bucket) ?? {
+                views: 0,
+                visitors: 0,
+                bounces: 0,
+            };
             total.views += values.views;
             total.visitors += values.visitors;
+            total.bounces += values.bounces;
             trendByBucket.set(row.bucket, total);
 
             const buckets = bySite.get(row.siteId) ?? new Map<string, number>();
@@ -342,9 +425,18 @@ export class AnalyticsEngineAPI {
             });
         }
 
-        const sourceCounts = new Map<string | null, number>();
+        const channelRank: Record<TrafficChannel, number> = {
+            direct: 0,
+            referral: 1,
+            campaign: 2,
+        };
+        const sourceCounts = new Map<
+            string | null,
+            { channel: TrafficChannel; visitors: number; views: number }
+        >();
         for (const row of sourceRows) {
-            let source = row.utmSource.trim() || row.referrer.trim();
+            const utmSource = row.utmSource.trim();
+            let source = utmSource || row.referrer.trim();
             if (/^https?:\/\//i.test(source)) {
                 try {
                     source = new URL(source).hostname;
@@ -353,10 +445,25 @@ export class AnalyticsEngineAPI {
                 }
             }
             const label = source.toLowerCase().replace(/^www\./, "") || null;
-            sourceCounts.set(
-                label,
-                (sourceCounts.get(label) ?? 0) + Number(row.visitors),
-            );
+            const channel: TrafficChannel = utmSource
+                ? "campaign"
+                : label
+                  ? "referral"
+                  : "direct";
+            const visitors = Number(row.visitors ?? 0);
+            const views = Number(row.views ?? visitors);
+            if (visitors === 0 && views === 0) continue;
+
+            const existing = sourceCounts.get(label);
+            if (existing) {
+                existing.visitors += visitors;
+                existing.views += views;
+                if (channelRank[channel] > channelRank[existing.channel]) {
+                    existing.channel = channel;
+                }
+            } else {
+                sourceCounts.set(label, { channel, visitors, views });
+            }
         }
 
         const audience: Record<AudienceDimension, Map<string, number>> = {
@@ -364,19 +471,18 @@ export class AnalyticsEngineAPI {
             devices: new Map(),
             browsers: new Map(),
         };
-        const countryPageviews = new Map<string, number>();
+        const audiencePageviews: Record<
+            AudienceDimension,
+            Map<string, number>
+        > = {
+            countries: new Map(),
+            devices: new Map(),
+            browsers: new Map(),
+        };
         for (const row of audienceRows) {
-            const country =
-                getCountryName(row.country.trim()) ?? "Unknown country";
-            countryPageviews.set(
-                country,
-                (countryPageviews.get(country) ?? 0) + Number(row.pageviews),
-            );
-            const visitors = Number(row.visitors);
-            if (visitors === 0) continue;
-
-            const names = {
-                countries: country,
+            const names: Record<AudienceDimension, string> = {
+                countries:
+                    getCountryName(row.country.trim()) ?? "Unknown country",
                 devices:
                     row.device
                         .trim()
@@ -385,18 +491,27 @@ export class AnalyticsEngineAPI {
                     "Unknown device",
                 browsers: row.browser.trim() || "Unknown browser",
             };
+            const pageviews = Number(row.pageviews ?? 0);
+            const visitors = Number(row.visitors ?? 0);
+
             for (const dimension of [
                 "countries",
                 "devices",
                 "browsers",
             ] as const) {
-                const counts = audience[dimension];
                 const label = names[dimension];
-                counts.set(label, (counts.get(label) ?? 0) + visitors);
+                if (pageviews > 0) {
+                    const pvMap = audiencePageviews[dimension];
+                    pvMap.set(label, (pvMap.get(label) ?? 0) + pageviews);
+                }
+                if (visitors > 0) {
+                    const vMap = audience[dimension];
+                    vMap.set(label, (vMap.get(label) ?? 0) + visitors);
+                }
             }
         }
-        const rank = (counts: Map<string, number>) =>
-            [...counts]
+        const rank = (countsMap: Map<string, number>) =>
+            [...countsMap]
                 .map(([label, count]) => ({ label, count }))
                 .sort(
                     (a, b) =>
@@ -404,25 +519,59 @@ export class AnalyticsEngineAPI {
                         a.label.localeCompare(b.label, "en"),
                 );
 
+        const countryPageviews = rank(audiencePageviews.countries);
+        const previous = hasPrevious
+            ? siteRows.reduce(
+                  (sum, row) => {
+                      const prevVisitors = Number(row.previousVisitors ?? 0);
+                      return {
+                          views: sum.views + Number(row.previousViews ?? 0),
+                          visitors: sum.visitors + prevVisitors,
+                          bounces:
+                              sum.bounces +
+                              clampBounces(row.previousBounces, prevVisitors),
+                      };
+                  },
+                  { views: 0, visitors: 0, bounces: 0 },
+              )
+            : undefined;
+
         return {
             sites: siteRows.map((row) => ({
                 siteId: row.siteId,
                 ...counts(row),
+                ...(hasPrevious
+                    ? {
+                          previousViews: Number(row.previousViews ?? 0),
+                          previousVisitors: Number(row.previousVisitors ?? 0),
+                      }
+                    : {}),
                 trend: keys.map((key) => bySite.get(row.siteId)?.get(key) ?? 0),
             })),
+            ...(previous ? { previous } : {}),
             trend,
             pages: pageRows.map((row) => ({
-                ...row,
-                views: Number(row.views),
+                siteId: row.siteId,
+                path: row.path,
+                views: Number(row.views ?? 0),
+                visitors: Number(row.visitors ?? 0),
             })),
             sources: [...sourceCounts]
-                .map(([source, visitors]) => ({ source, visitors }))
-                .sort((a, b) => b.visitors - a.visitors),
+                .map(([source, data]) => ({ source, ...data }))
+                .sort(
+                    (a, b) =>
+                        b.visitors - a.visitors || b.views - a.views,
+                ),
             audience: {
                 countries: rank(audience.countries),
                 devices: rank(audience.devices),
                 browsers: rank(audience.browsers),
-                countryPageviews: rank(countryPageviews),
+                pageviews: {
+                    countries: countryPageviews,
+                    devices: rank(audiencePageviews.devices),
+                    browsers: rank(audiencePageviews.browsers),
+                },
+                countryPageviews,
             },
         };
     }
@@ -626,6 +775,52 @@ export class AnalyticsEngineAPI {
         );
 
         return returnPromise;
+    }
+
+    async getPreviousCounts(
+        siteId: string,
+        interval: string,
+        tz?: string,
+        filters: SearchFilters = {},
+    ): Promise<AnalyticsCountResult | null> {
+        const range = previousIntervalToSql(interval, tz);
+        if (!range) return null;
+
+        const { startIntervalSql, endIntervalSql } = range;
+        const filterStr = filtersToSql(filters);
+        const query = `
+            SELECT SUM(_sample_interval) as count,
+                ${ColumnMappings.newVisitor} as isVisitor,
+                ${ColumnMappings.bounce} as isBounce
+            FROM ${this.dataset}
+            WHERE timestamp >= ${startIntervalSql} AND timestamp < ${endIntervalSql}
+                ${filterStr}
+            AND ${ColumnMappings.siteId} = '${siteId}'
+            GROUP BY isVisitor, isBounce
+            ORDER BY isVisitor, isBounce ASC`;
+
+        type SelectionSet = {
+            count: number;
+            isVisitor: number;
+            isBounce: number;
+        };
+
+        const response = await this.query(query);
+        if (!response.ok) {
+            return null;
+        }
+
+        const responseData =
+            (await response.json()) as AnalyticsQueryResult<SelectionSet>;
+        const counts: AnalyticsCountResult = {
+            views: 0,
+            visitors: 0,
+            bounces: 0,
+        };
+        responseData.data.forEach((row) => {
+            accumulateCountsFromRowResult(counts, row);
+        });
+        return counts;
     }
 
     async getVisitorCountByColumn<T extends keyof typeof ColumnMappings>(

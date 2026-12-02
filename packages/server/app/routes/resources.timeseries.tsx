@@ -1,13 +1,17 @@
 import type { LoaderFunctionArgs } from "react-router";
 import {
-    getFiltersFromSearchParams,
-    paramsFromUrl,
-    getIntervalType,
+    cn,
     getDateTimeRange,
+    getFiltersFromSearchParams,
+    getIntervalType,
+    paramsFromUrl,
 } from "~/lib/utils";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
-import { Card, CardContent } from "~/components/ui/card";
+import { ActivityRhythmChart } from "~/components/ActivityRhythmChart";
+import { Card } from "~/components/ui/card";
+import { EmptyState } from "~/components/ui/empty-state";
+import { Skeleton } from "~/components/ui/skeleton";
 import TimeSeriesChart from "~/components/TimeSeriesChart";
 import { SearchFilters } from "~/lib/types";
 import { requireAuth } from "~/lib/auth";
@@ -48,8 +52,12 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
             date: row[0],
             views,
             visitors,
-            bounceRate: Math.floor(
-                (visitors > 0 ? bounces / visitors : 0) * 100,
+            bounceRate: Math.min(
+                100,
+                Math.max(
+                    0,
+                    Math.floor((visitors > 0 ? bounces / visitors : 0) * 100),
+                ),
             ),
         });
     });
@@ -73,6 +81,9 @@ export const TimeSeriesCard = ({
 }) => {
     const dataFetcher = useFetcher<typeof loader>();
     const { chartData, intervalType } = dataFetcher.data || {};
+    const [showViews, setShowViews] = useState(true);
+    const [showVisitors, setShowVisitors] = useState(true);
+    const [showBounceRate, setShowBounceRate] = useState(false);
 
     useEffect(() => {
         const params = {
@@ -90,19 +101,107 @@ export const TimeSeriesCard = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [siteId, interval, filters, timezone]);
 
+    const isLoading =
+        dataFetcher.data === undefined && dataFetcher.state !== "idle";
+    const hasTraffic = Boolean(
+        chartData && chartData.some((point) => point.views > 0),
+    );
+    const isHourly =
+        (intervalType ?? getIntervalType(interval)).toUpperCase() === "HOUR";
+
+    const seriesControls = [
+        {
+            label: "Pageviews",
+            active: showViews,
+            color: "#2455d6",
+            toggle: () => {
+                if (showViews && !showVisitors && !showBounceRate) return;
+                setShowViews((v) => !v);
+            },
+        },
+        {
+            label: "Visitors",
+            active: showVisitors,
+            color: "#597ed4",
+            toggle: () => {
+                if (showVisitors && !showViews && !showBounceRate) return;
+                setShowVisitors((v) => !v);
+            },
+        },
+        {
+            label: "Bounce rate",
+            active: showBounceRate,
+            color: "#64748b",
+            toggle: () => {
+                if (showBounceRate && !showViews && !showVisitors) return;
+                setShowBounceRate((v) => !v);
+            },
+        },
+    ];
+
     return (
-        <Card>
-            <CardContent className="pt-4 sm:pt-5">
-                <h2 className="section-title mb-3">Traffic over time</h2>
-                <div className="h-64 min-w-0">
-                    {chartData && (
+        <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
+            <Card className="flex h-full min-w-0 flex-col justify-between gap-4 p-4 sm:p-5 lg:col-span-8">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 className="section-title">Traffic over time</h2>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                            {isHourly ? "Hourly" : "Daily"}
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {seriesControls.map((series) => (
+                            <button
+                                key={series.label}
+                                type="button"
+                                aria-pressed={series.active}
+                                onClick={series.toggle}
+                                className={cn(
+                                    "inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors",
+                                    series.active
+                                        ? "bg-accent text-accent-foreground"
+                                        : "bg-muted/70 text-muted-foreground opacity-65 hover:opacity-100",
+                                )}
+                            >
+                                <span
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: series.color }}
+                                />
+                                {series.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                <div className="h-[268px] min-w-0 sm:h-[292px]">
+                    {isLoading ? (
+                        <div className="flex h-full items-end gap-2 pt-6">
+                            <Skeleton className="h-full w-full" />
+                        </div>
+                    ) : chartData && hasTraffic ? (
                         <TimeSeriesChart
                             data={chartData}
                             intervalType={intervalType}
+                            showViews={showViews}
+                            showVisitors={showVisitors}
+                            showBounceRate={showBounceRate}
                         />
-                    )}
+                    ) : chartData ? (
+                        <EmptyState
+                            message="No traffic in this period"
+                            className="h-full"
+                        />
+                    ) : null}
                 </div>
-            </CardContent>
-        </Card>
+            </Card>
+
+            <div className="lg:col-span-4">
+                <ActivityRhythmChart
+                    data={chartData || []}
+                    hourly={isHourly}
+                    useUtc={false}
+                    loading={isLoading}
+                />
+            </div>
+        </div>
     );
 };

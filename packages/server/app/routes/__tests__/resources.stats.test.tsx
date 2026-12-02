@@ -138,4 +138,50 @@ describe("resources.stats loader", () => {
             hasSufficientBounceData: true,
         });
     });
+
+    test("includes previous period stats when getPreviousCounts is available", async () => {
+        vi.setSystemTime(new Date("2023-01-08T00:00:00").getTime());
+
+        const mockGetEarliestEvents = vi.fn().mockResolvedValue({
+            earliestEvent: new Date("2023-01-01T00:00:00Z"),
+            earliestBounce: new Date("2023-01-01T00:00:00Z"),
+        });
+        const mockGetPreviousCounts = vi.fn().mockResolvedValue({
+            views: 800,
+            visitors: 200,
+            bounces: 80,
+        });
+
+        const context = {
+            analyticsEngine: {
+                getCounts: mockGetCounts,
+                getEarliestEvents: mockGetEarliestEvents,
+                getPreviousCounts: mockGetPreviousCounts,
+            },
+            cloudflare: {
+                env: {
+                    CF_PASSWORD_HASH: "$2b$12$test.hash.value",
+                    CF_JWT_SECRET: "test-secret",
+                },
+            },
+        };
+
+        const request = new Request(
+            "https://example.com/resources/stats?site=test-site&interval=7d&timezone=UTC",
+        );
+
+        const data = await loader({ context, request } as any);
+
+        expect(data).toEqual({
+            views: 1000,
+            visitors: 250,
+            bounceRate: 0.5,
+            hasSufficientBounceData: true,
+            previous: {
+                views: 800,
+                visitors: 200,
+                bounceRate: 0.4,
+            },
+        });
+    });
 });

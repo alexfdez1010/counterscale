@@ -1,5 +1,4 @@
 import React from "react";
-
 import { ArrowLeft, ArrowRight } from "lucide-react";
 
 interface PaginationButtonsProps {
@@ -14,10 +13,10 @@ const PaginationButtons: React.FC<PaginationButtonsProps> = ({
     handlePagination,
 }) => {
     const control =
-        "inline-flex h-8 w-8 items-center justify-center rounded-md text-primary hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent";
+        "inline-flex h-8 w-8 items-center justify-center rounded-lg bg-muted/70 text-primary transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-muted/70";
 
     return (
-        <div className="flex justify-end gap-1 px-2 py-1">
+        <div className="flex items-center justify-end gap-1.5">
             <button
                 type="button"
                 aria-label="Previous page"
@@ -25,7 +24,7 @@ const PaginationButtons: React.FC<PaginationButtonsProps> = ({
                 onClick={() => handlePagination(page - 1)}
                 className={control}
             >
-                <ArrowLeft size={17} aria-hidden="true" />
+                <ArrowLeft size={16} aria-hidden="true" />
             </button>
             <button
                 type="button"
@@ -34,7 +33,7 @@ const PaginationButtons: React.FC<PaginationButtonsProps> = ({
                 onClick={() => handlePagination(page + 1)}
                 className={control}
             >
-                <ArrowRight size={17} aria-hidden="true" />
+                <ArrowRight size={16} aria-hidden="true" />
             </button>
         </div>
     );

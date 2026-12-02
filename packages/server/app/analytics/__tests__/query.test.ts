@@ -9,7 +9,11 @@ import {
     beforeAll,
 } from "vitest";
 
-import { AnalyticsEngineAPI, intervalToSql } from "../query";
+import {
+    AnalyticsEngineAPI,
+    intervalToSql,
+    previousIntervalToSql,
+} from "../query";
 import { getOverviewPeriod } from "../overview";
 
 function createFetchResponse<T>(data: T) {
@@ -372,9 +376,33 @@ describe("AnalyticsEngineAPI", () => {
             fetch.mockResolvedValueOnce(
                 createFetchResponse({
                     data: [
-                        { siteId: "example.com", views: "12", visitors: "9" },
-                        { siteId: "other.com", views: "3", visitors: "2" },
-                        { siteId: "inactive.com", views: "0", visitors: "0" },
+                        {
+                            siteId: "example.com",
+                            views: "12",
+                            visitors: "9",
+                            bounces: "4",
+                            previousViews: "10",
+                            previousVisitors: "8",
+                            previousBounces: "5",
+                        },
+                        {
+                            siteId: "other.com",
+                            views: "3",
+                            visitors: "2",
+                            bounces: "-2",
+                            previousViews: "1",
+                            previousVisitors: "1",
+                            previousBounces: "3",
+                        },
+                        {
+                            siteId: "inactive.com",
+                            views: "0",
+                            visitors: "0",
+                            bounces: "0",
+                            previousViews: "0",
+                            previousVisitors: "0",
+                            previousBounces: "0",
+                        },
                     ],
                 }),
             );
@@ -386,12 +414,14 @@ describe("AnalyticsEngineAPI", () => {
                             bucket: "2026-02-02 12:00:00",
                             views: "12",
                             visitors: "9",
+                            bounces: "4",
                         },
                         {
                             siteId: "other.com",
                             bucket: "2026-02-02 12:00:00",
                             views: "3",
                             visitors: "2",
+                            bounces: "1",
                         },
                     ],
                 }),
@@ -399,7 +429,12 @@ describe("AnalyticsEngineAPI", () => {
             fetch.mockResolvedValueOnce(
                 createFetchResponse({
                     data: [
-                        { siteId: "example.com", path: "/docs", views: "12" },
+                        {
+                            siteId: "example.com",
+                            path: "/docs",
+                            views: "12",
+                            visitors: "9",
+                        },
                     ],
                 }),
             );
@@ -410,18 +445,26 @@ describe("AnalyticsEngineAPI", () => {
                             referrer: "https://www.search.example/page",
                             utmSource: "",
                             visitors: "3",
+                            views: "5",
                         },
                         {
                             referrer: "https://search.example",
                             utmSource: "",
                             visitors: "2",
+                            views: "2",
                         },
                         {
                             referrer: "https://search.example",
                             utmSource: "Newsletter",
                             visitors: "4",
+                            views: "6",
                         },
-                        { referrer: "", utmSource: "", visitors: "2" },
+                        {
+                            referrer: "",
+                            utmSource: "",
+                            visitors: "2",
+                            views: "2",
+                        },
                     ],
                 }),
             );
@@ -472,11 +515,37 @@ describe("AnalyticsEngineAPI", () => {
                 getOverviewPeriod("1d"),
                 Date.parse("2026-02-02T13:03:00Z"),
             );
-            expect(result.sites.map(({ trend, ...site }) => site)).toEqual([
-                { siteId: "example.com", views: 12, visitors: 9 },
-                { siteId: "other.com", views: 3, visitors: 2 },
-                { siteId: "inactive.com", views: 0, visitors: 0 },
+            expect(result.sites.map(({ trend: _trend, ...site }) => site)).toEqual([
+                {
+                    siteId: "example.com",
+                    views: 12,
+                    visitors: 9,
+                    bounces: 4,
+                    previousViews: 10,
+                    previousVisitors: 8,
+                },
+                {
+                    siteId: "other.com",
+                    views: 3,
+                    visitors: 2,
+                    bounces: 0,
+                    previousViews: 1,
+                    previousVisitors: 1,
+                },
+                {
+                    siteId: "inactive.com",
+                    views: 0,
+                    visitors: 0,
+                    bounces: 0,
+                    previousViews: 0,
+                    previousVisitors: 0,
+                },
             ]);
+            expect(result.previous).toEqual({
+                views: 11,
+                visitors: 9,
+                bounces: 6,
+            });
             expect(result.sites.map(({ trend }) => trend.at(-1))).toEqual([
                 12, 3, 0,
             ]);
@@ -485,19 +554,36 @@ describe("AnalyticsEngineAPI", () => {
                 date: "2026-02-01T13:00:00.000Z",
                 views: 0,
                 visitors: 0,
+                bounces: 0,
             });
             expect(result.trend.at(-1)).toEqual({
                 date: "2026-02-02T12:00:00.000Z",
                 views: 15,
                 visitors: 11,
+                bounces: 5,
             });
             expect(result.pages).toEqual([
-                { siteId: "example.com", path: "/docs", views: 12 },
+                {
+                    siteId: "example.com",
+                    path: "/docs",
+                    views: 12,
+                    visitors: 9,
+                },
             ]);
             expect(result.sources).toEqual([
-                { source: "search.example", visitors: 5 },
-                { source: "newsletter", visitors: 4 },
-                { source: null, visitors: 2 },
+                {
+                    source: "search.example",
+                    channel: "referral",
+                    visitors: 5,
+                    views: 7,
+                },
+                {
+                    source: "newsletter",
+                    channel: "campaign",
+                    visitors: 4,
+                    views: 6,
+                },
+                { source: null, channel: "direct", visitors: 2, views: 2 },
             ]);
             expect(result.audience).toEqual({
                 countries: [
@@ -521,6 +607,25 @@ describe("AnalyticsEngineAPI", () => {
                     { label: "Safari", count: 4 },
                     { label: "Unknown browser", count: 2 },
                 ],
+                pageviews: {
+                    countries: [
+                        { label: "United States", count: 9 },
+                        { label: "Spain", count: 7 },
+                        { label: "France", count: 4 },
+                        { label: "Unknown country", count: 2 },
+                    ],
+                    devices: [
+                        { label: "Desktop", count: 11 },
+                        { label: "Mobile", count: 5 },
+                        { label: "Tablet", count: 4 },
+                        { label: "Unknown device", count: 2 },
+                    ],
+                    browsers: [
+                        { label: "Chrome", count: 11 },
+                        { label: "Safari", count: 9 },
+                        { label: "Unknown browser", count: 2 },
+                    ],
+                },
             });
             expect(fetch.mock.calls[0][1].body).toContain(
                 "2025-11-04 13:00:00",
@@ -531,6 +636,60 @@ describe("AnalyticsEngineAPI", () => {
                 );
                 expect(request.body).toContain("blob8 != 'counterscale-dev'");
             }
+        });
+
+        test("omits previous period data for 90d retention window", async () => {
+            fetch.mockResolvedValueOnce(
+                createFetchResponse({
+                    data: [
+                        {
+                            siteId: "example.com",
+                            views: "50",
+                            visitors: "25",
+                            bounces: "10",
+                        },
+                    ],
+                }),
+            );
+            fetch.mockResolvedValueOnce(createFetchResponse({ data: [] }));
+            fetch.mockResolvedValueOnce(createFetchResponse({ data: [] }));
+            fetch.mockResolvedValueOnce(createFetchResponse({ data: [] }));
+            fetch.mockResolvedValueOnce(createFetchResponse({ data: [] }));
+
+            const result = await api.getOverview(
+                getOverviewPeriod("90d"),
+                Date.parse("2026-02-02T13:03:00Z"),
+            );
+
+            expect(result.previous).toBeUndefined();
+            expect(result.sites[0].previousViews).toBeUndefined();
+            expect(result.trend).toHaveLength(91);
+            expect(fetch.mock.calls[0][1].body).not.toContain(
+                "previousViews",
+            );
+        });
+    });
+
+    describe("getPreviousCounts", () => {
+        test("returns previous window counts for 7d", async () => {
+            fetch.mockResolvedValueOnce(
+                createFetchResponse({
+                    data: [
+                        { count: 10, isVisitor: 1, isBounce: 1 },
+                        { count: 20, isVisitor: 0, isBounce: 0 },
+                    ],
+                }),
+            );
+
+            const result = await api.getPreviousCounts("example.com", "7d");
+            expect(result).toEqual({ views: 30, visitors: 10, bounces: 10 });
+            expect(fetch).toHaveBeenCalledTimes(1);
+        });
+
+        test("returns null for 90d without querying", async () => {
+            const result = await api.getPreviousCounts("example.com", "90d");
+            expect(result).toBeNull();
+            expect(fetch).not.toHaveBeenCalled();
         });
     });
 
@@ -849,5 +1008,36 @@ describe("intervalToSql", () => {
             startIntervalSql: "toDateTime('2024-04-29 04:00:00')",
             endIntervalSql: "toStartOfInterval(NOW(), INTERVAL '15' MINUTE)",
         });
+    });
+});
+
+describe("previousIntervalToSql", () => {
+    beforeAll(() => {
+        vi.setSystemTime(new Date("2024-04-29T09:33:02").getTime());
+    });
+
+    test("returns prior windows for 1d, 7d, 30d and null for 90d", () => {
+        expect(previousIntervalToSql("7d")).toStrictEqual({
+            startIntervalSql:
+                "toStartOfInterval(NOW() - INTERVAL '14' DAY, INTERVAL '5' MINUTE)",
+            endIntervalSql:
+                "toStartOfInterval(NOW() - INTERVAL '7' DAY, INTERVAL '5' MINUTE)",
+        });
+        expect(previousIntervalToSql("90d")).toBeNull();
+    });
+
+    test("returns tz-adjusted windows for today and yesterday", () => {
+        expect(
+            previousIntervalToSql("yesterday", "America/New_York"),
+        ).toStrictEqual({
+            startIntervalSql: "toDateTime('2024-04-27 04:00:00')",
+            endIntervalSql: "toDateTime('2024-04-28 04:00:00')",
+        });
+        expect(previousIntervalToSql("today", "America/New_York")).toStrictEqual(
+            {
+                startIntervalSql: "toDateTime('2024-04-28 04:00:00')",
+                endIntervalSql: "toDateTime('2024-04-28 14:33:02')",
+            },
+        );
     });
 });

@@ -1,51 +1,74 @@
 import React from "react";
-
+import { X } from "lucide-react";
 import { SearchFilters } from "~/lib/types";
+
+const filterLabels: Record<string, string> = {
+    path: "Path",
+    referrer: "Referrer",
+    deviceType: "Device",
+    country: "Country",
+    browserName: "Browser",
+    browserVersion: "Version",
+    utmSource: "UTM Source",
+    utmMedium: "UTM Medium",
+    utmCampaign: "UTM Campaign",
+    utmTerm: "UTM Term",
+    utmContent: "UTM Content",
+};
 
 interface SearchFiltersProps {
     filters: SearchFilters;
     onFilterDelete: (key: keyof SearchFilters) => void;
+    onClearAll?: () => void;
 }
 
 const SearchFilterBadges: React.FC<SearchFiltersProps> = ({
     filters = {},
     onFilterDelete,
+    onClearAll,
 }) => {
-    // render each filter as a cancelable pill
-    // when clicked, remove the filter from the list
-    // if no filters are present, don't show anything
+    const entries = Object.entries(filters);
+    if (!entries.length) return null;
+
     return (
-        <div className="flex flex-wrap gap-2">
-            {Object.entries(filters).map(([key, value]) => (
-                <div
-                    key={key}
-                    className="bg-primary text-primary-foreground rounded-full px-2 py-1 text-sm"
-                >
-                    {key}:&quot;{value}&quot;
-                    {/* radix ui cross1 svg */}
-                    <button
-                        onClick={() =>
-                            onFilterDelete(key as keyof SearchFilters)
-                        }
-                        className="ml-2 align-middle"
+        <div
+            className="flex flex-wrap items-center gap-2"
+            aria-label="Active filters"
+        >
+            {entries.map(([key, value]) => {
+                const label = filterLabels[key] ?? key;
+                const displayValue = value || "(unknown)";
+                return (
+                    <span
+                        key={key}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1 text-xs font-medium text-accent-foreground ring-1 ring-primary/15"
                     >
-                        <svg
-                            width="15"
-                            height="15"
-                            viewBox="0 0 15 15"
-                            fill="none"
-                            xmlns="http://www.w3.org/2000/svg"
+                        <span className="text-muted-foreground">{label}</span>
+                        <span className="max-w-[200px] truncate font-semibold text-foreground">
+                            {displayValue}
+                        </span>
+                        <button
+                            type="button"
+                            aria-label={`Remove ${label} filter`}
+                            onClick={() =>
+                                onFilterDelete(key as keyof SearchFilters)
+                            }
+                            className="inline-flex h-4 w-4 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary"
                         >
-                            <path
-                                d="M11.7816 4.03157C12.0062 3.80702 12.0062 3.44295 11.7816 3.2184C11.5571 2.99385 11.193 2.99385 10.9685 3.2184L7.50005 6.68682L4.03164 3.2184C3.80708 2.99385 3.44301 2.99385 3.21846 3.2184C2.99391 3.44295 2.99391 3.80702 3.21846 4.03157L6.68688 7.49999L3.21846 10.9684C2.99391 11.193 2.99391 11.557 3.21846 11.7816C3.44301 12.0061 3.80708 12.0061 4.03164 11.7816L7.50005 8.31316L10.9685 11.7816C11.193 12.0061 11.5571 12.0061 11.7816 11.7816C12.0062 11.557 12.0062 11.193 11.7816 10.9684L8.31322 7.49999L11.7816 4.03157Z"
-                                fill="currentColor"
-                                fillRule="evenodd"
-                                clipRule="evenodd"
-                            ></path>
-                        </svg>
-                    </button>
-                </div>
-            ))}
+                            <X size={12} aria-hidden="true" />
+                        </button>
+                    </span>
+                );
+            })}
+            {entries.length > 1 && onClearAll && (
+                <button
+                    type="button"
+                    onClick={onClearAll}
+                    className="rounded-md px-2 py-1 text-xs font-semibold text-primary hover:bg-accent hover:underline"
+                >
+                    Clear all
+                </button>
+            )}
         </div>
     );
 };

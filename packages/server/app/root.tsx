@@ -126,7 +126,7 @@ export default function App() {
 
     return (
         <>
-            <header className="bg-white">
+            <header className="bg-card shadow-[0_1px_2px_rgba(20,41,86,0.05)]">
                 <div className="app-width flex min-h-16 items-center justify-between gap-3">
                     <Link
                         to={authenticated ? "/overview" : "/"}

@@ -6,7 +6,9 @@ import {
 } from "~/lib/utils";
 import { useEffect } from "react";
 import { useFetcher } from "react-router";
-import { Card } from "~/components/ui/card";
+import { Activity, Eye, Layers, Users } from "lucide-react";
+import { DeltaBadge } from "~/components/ui/badge";
+import { MetricCard } from "~/components/ui/metric-card";
 import { SearchFilters } from "~/lib/types";
 import { requireAuth } from "~/lib/auth";
 
@@ -19,10 +21,15 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
     const filters = getFiltersFromSearchParams(url.searchParams);
 
     // intentionally parallelize queries by deferring await
-    const earliestEvents = analyticsEngine.getEarliestEvents(site);
-    const counts = await analyticsEngine.getCounts(site, interval, tz, filters);
+    const [earliestEvents, counts, previousCounts] = await Promise.all([
+        analyticsEngine.getEarliestEvents(site),
+        analyticsEngine.getCounts(site, interval, tz, filters),
+        typeof analyticsEngine.getPreviousCounts === "function"
+            ? analyticsEngine.getPreviousCounts(site, interval, tz, filters)
+            : Promise.resolve(null),
+    ]);
 
-    const { earliestEvent, earliestBounce } = await earliestEvents;
+    const { earliestEvent, earliestBounce } = earliestEvents;
     const { startDate } = getDateTimeRange(interval, tz);
 
     // FOR BACKWARDS COMPAT, ONLY SHOW BOUNCE RATE IF WE HAVE DATE FOR THE ENTIRE QUERY PERIOD
@@ -44,13 +51,34 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
             earliestBounce < startDate); // earliest bounce occurred before start of query period -- this query is fine
 
     const bounceRate =
-        counts.visitors > 0 ? counts.bounces / counts.visitors : undefined;
+        counts.visitors > 0
+            ? Math.max(0, Math.min(1, counts.bounces / counts.visitors))
+            : undefined;
+
+    const previous = previousCounts
+        ? {
+              views: previousCounts.views,
+              visitors: previousCounts.visitors,
+              bounceRate:
+                  previousCounts.visitors > 0
+                      ? Math.max(
+                            0,
+                            Math.min(
+                                1,
+                                previousCounts.bounces /
+                                    previousCounts.visitors,
+                            ),
+                        )
+                      : undefined,
+          }
+        : undefined;
 
     return {
         views: counts.views,
         visitors: counts.visitors,
         bounceRate: bounceRate,
         hasSufficientBounceData,
+        ...(previous ? { previous } : {}),
     };
 }
 
@@ -67,9 +95,12 @@ export const StatsCard = ({
 }) => {
     const dataFetcher = useFetcher<typeof loader>();
 
-    const { views, visitors, bounceRate, hasSufficientBounceData } =
+    const { views, visitors, bounceRate, hasSufficientBounceData, previous } =
         dataFetcher.data || {};
+    const isInitialLoad =
+        dataFetcher.data === undefined && dataFetcher.state !== "idle";
     const countFormatter = Intl.NumberFormat("en", { notation: "compact" });
+    const exactFormatter = Intl.NumberFormat("en");
 
     useEffect(() => {
         const params = {
@@ -87,48 +118,120 @@ export const StatsCard = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [siteId, interval, filters, timezone]);
 
-    return (
-        <Card>
-            <div className="p-4 sm:p-5">
-                <div className="grid grid-cols-3 gap-3 sm:gap-6">
-                    <div>
-                        <div className="text-sm font-medium text-muted-foreground">
-                            Visitors
-                        </div>
-                        <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums sm:text-4xl">
-                            {visitors === undefined
-                                ? "–"
-                                : countFormatter.format(visitors)}
-                        </div>
-                    </div>
+    const depth =
+        views !== undefined && visitors !== undefined && visitors > 0
+            ? views / visitors
+            : undefined;
+    const prevDepth =
+        previous && previous.visitors > 0
+            ? previous.views / previous.visitors
+            : undefined;
 
-                    <div>
-                        <div className="text-sm font-medium text-muted-foreground">
-                            Pageviews
-                        </div>
-                        <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums sm:text-4xl">
-                            {views === undefined
-                                ? "–"
-                                : countFormatter.format(views)}
-                        </div>
-                    </div>
-                    <div>
-                        <div className="text-sm font-medium text-muted-foreground">
-                            <span>
-                                Bounce
-                                <span className="hidden sm:inline"> Rate</span>
-                            </span>
-                        </div>
-                        <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums sm:text-4xl">
-                            {hasSufficientBounceData
-                                ? bounceRate !== undefined
-                                    ? `${Math.round(bounceRate * 100)}%`
-                                    : "-"
-                                : "n/a"}
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </Card>
+    const bounceDisplay =
+        bounceRate === undefined && visitors === undefined
+            ? "–"
+            : hasSufficientBounceData
+              ? bounceRate !== undefined
+                  ? `${Math.round(bounceRate * 100)}%`
+                  : "-"
+              : "n/a";
+
+    const engagedPct =
+        hasSufficientBounceData && bounceRate !== undefined
+            ? `${Math.max(0, 100 - Math.round(bounceRate * 100))}% multi-page`
+            : "Bounce tracking";
+
+    return (
+        <section
+            aria-label="Site metrics"
+            className="grid grid-cols-2 items-stretch gap-4 lg:grid-cols-4 lg:gap-5"
+        >
+            <MetricCard
+                label="Visitors"
+                primary
+                loading={isInitialLoad}
+                icon={<Users size={15} />}
+                value={
+                    visitors === undefined
+                        ? "–"
+                        : countFormatter.format(visitors)
+                }
+                exactTitle={
+                    visitors !== undefined
+                        ? exactFormatter.format(visitors)
+                        : undefined
+                }
+                badge={
+                    visitors !== undefined ? (
+                        <DeltaBadge
+                            current={visitors}
+                            previous={previous?.visitors}
+                        />
+                    ) : undefined
+                }
+                secondary={
+                    visitors !== undefined
+                        ? `${exactFormatter.format(visitors)} total`
+                        : "Loading"
+                }
+            />
+
+            <MetricCard
+                label="Pageviews"
+                loading={isInitialLoad}
+                icon={<Eye size={15} />}
+                value={views === undefined ? "–" : countFormatter.format(views)}
+                exactTitle={
+                    views !== undefined
+                        ? exactFormatter.format(views)
+                        : undefined
+                }
+                badge={
+                    views !== undefined ? (
+                        <DeltaBadge current={views} previous={previous?.views} />
+                    ) : undefined
+                }
+                secondary={
+                    views !== undefined
+                        ? `${exactFormatter.format(views)} total`
+                        : "Loading"
+                }
+            />
+
+            <MetricCard
+                label="Views per visitor"
+                loading={isInitialLoad}
+                icon={<Layers size={15} />}
+                value={depth !== undefined ? depth.toFixed(2) : "–"}
+                badge={
+                    depth !== undefined ? (
+                        <DeltaBadge current={depth} previous={prevDepth} />
+                    ) : undefined
+                }
+                secondary={
+                    depth !== undefined
+                        ? "Pages viewed per visit"
+                        : "No visits recorded"
+                }
+            />
+
+            <MetricCard
+                label="Bounce rate"
+                loading={isInitialLoad}
+                icon={<Activity size={15} />}
+                value={bounceDisplay}
+                badge={
+                    hasSufficientBounceData && bounceRate !== undefined ? (
+                        <DeltaBadge
+                            current={bounceRate}
+                            previous={previous?.bounceRate}
+                            mode="points"
+                            invertSentiment
+                        />
+                    ) : undefined
+                }
+                secondary={engagedPct}
+            />
+        </section>
     );
 };

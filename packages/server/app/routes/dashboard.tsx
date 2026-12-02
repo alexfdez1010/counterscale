@@ -46,10 +46,22 @@ import {
 } from "~/lib/utils";
 import { SearchFilters } from "~/lib/types";
 import SearchFilterBadges from "~/components/SearchFilterBadges";
+import { SegmentedControl } from "~/components/ui/segmented-control";
 import { TimeSeriesCard } from "./resources.timeseries";
 import { StatsCard } from "./resources.stats";
 import { requireAuth } from "~/lib/auth";
 import { LEGACY_DASHBOARD_SITE_ID } from "~/analytics/schema";
+
+const dashboardIntervals = [
+    { value: "today", label: "Today", shortLabel: "Today" },
+    { value: "yesterday", label: "Yesterday", shortLabel: "Yest" },
+    { value: "1d", label: "24 hours", shortLabel: "24h" },
+    { value: "7d", label: "7 days", shortLabel: "7d" },
+    { value: "30d", label: "30 days", shortLabel: "30d" },
+    { value: "90d", label: "90 days", shortLabel: "90d" },
+] as const;
+
+const overviewIntervals = new Set(["1d", "7d", "30d", "90d"]);
 
 export const meta: MetaFunction = () => {
     return [
@@ -175,184 +187,208 @@ export default function Dashboard() {
         });
     };
 
+    const handleClearAllFilters = () => {
+        setSearchParams({
+            site: data.siteId || "@unknown",
+            interval: data.interval || "7d",
+        });
+    };
+
     const userTimezone = getUserTimezone();
+    const overviewBackInterval = overviewIntervals.has(data.interval)
+        ? data.interval
+        : "7d";
 
     return (
-        <div>
-            <div className="mb-5">
-                <Link
-                    to={`/overview?interval=${encodeURIComponent(data.interval)}`}
-                    className="mb-2 inline-flex items-center gap-1.5 rounded text-sm font-medium text-primary hover:underline"
-                >
-                    <ArrowLeft size={15} aria-hidden="true" />
-                    Overview
-                </Link>
-                <h1 className="page-title">{data.siteId || "Unknown site"}</h1>
-            </div>
-            <div className="w-full mb-4 flex gap-4 flex-wrap">
-                <div className="w-full sm:w-64">
-                    <Select
-                        value={data.siteId || "@unknown"}
-                        onValueChange={(site) => changeSite(site)}
+        <div className="space-y-5 sm:space-y-6">
+            <header className="space-y-4">
+                <div>
+                    <Link
+                        to={`/overview?interval=${encodeURIComponent(overviewBackInterval)}`}
+                        className="mb-2 inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-primary hover:underline"
                     >
-                        <SelectTrigger aria-label="Site">
-                            <SelectValue>
+                        <ArrowLeft size={15} aria-hidden="true" />
+                        Overview
+                    </Link>
+                    <div className="flex flex-wrap items-end justify-between gap-4">
+                        <div className="flex flex-wrap items-center gap-3">
+                            <h1 className="page-title">
                                 {data.siteId || "Unknown site"}
-                            </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                            {/* SelectItem explodes if given an empty string for `value` so coerce to @unknown */}
-                            {data.sites.map((siteId: string) => (
-                                <SelectItem
-                                    key={`k-${siteId}`}
-                                    value={siteId || "@unknown"}
+                            </h1>
+                            <div className="w-full sm:w-56">
+                                <Select
+                                    value={data.siteId || "@unknown"}
+                                    onValueChange={(site) => changeSite(site)}
                                 >
-                                    {siteId || "(unknown)"}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                </div>
+                                    <SelectTrigger
+                                        aria-label="Site"
+                                        className="h-9 bg-card font-medium"
+                                    >
+                                        <SelectValue>
+                                            {data.siteId || "Unknown site"}
+                                        </SelectValue>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {/* SelectItem explodes if given an empty string for `value` so coerce to @unknown */}
+                                        {data.sites.map((siteId: string) => (
+                                            <SelectItem
+                                                key={`k-${siteId}`}
+                                                value={siteId || "@unknown"}
+                                            >
+                                                {siteId || "(unknown)"}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        </div>
 
-                <div className="w-full sm:w-40">
-                    <Select
-                        value={data.interval}
-                        onValueChange={(interval) => changeInterval(interval)}
-                    >
-                        <SelectTrigger aria-label="Date range">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="today">Today</SelectItem>
-                            <SelectItem value="yesterday">Yesterday</SelectItem>
-                            <SelectItem value="1d">24 hours</SelectItem>
-                            <SelectItem value="7d">7 days</SelectItem>
-                            <SelectItem value="30d">30 days</SelectItem>
-                            <SelectItem value="90d">90 days</SelectItem>
-                        </SelectContent>
-                    </Select>
-                </div>
-
-                <div className="basis-auto flex">
-                    <div className="m-auto">
-                        <SearchFilterBadges
-                            filters={data.filters}
-                            onFilterDelete={handleFilterDelete}
+                        <SegmentedControl
+                            ariaLabel="Date range"
+                            options={dashboardIntervals}
+                            value={data.interval || "7d"}
+                            onChange={(nextInterval) =>
+                                changeInterval(nextInterval)
+                            }
                         />
                     </div>
                 </div>
-            </div>
 
-            <div className="transition" style={{ opacity: loading ? 0.6 : 1 }}>
-                <div className="w-full mb-4">
-                    <StatsCard
-                        siteId={data.siteId}
-                        interval={data.interval}
-                        filters={data.filters}
-                        timezone={userTimezone}
-                    />
-                </div>
-                <div className="w-full mb-4">
-                    <TimeSeriesCard
-                        siteId={data.siteId}
-                        interval={data.interval}
-                        filters={data.filters}
-                        timezone={userTimezone}
-                    />
-                </div>
-                <div className="grid md:grid-cols-2 gap-4 mb-4">
-                    <PathsCard
-                        siteId={data.siteId}
-                        interval={data.interval}
-                        filters={data.filters}
-                        onFilterChange={handleFilterChange}
-                        timezone={userTimezone}
-                    />
-                    <ReferrerCard
-                        siteId={data.siteId}
-                        interval={data.interval}
-                        filters={data.filters}
-                        onFilterChange={handleFilterChange}
-                        timezone={userTimezone}
-                    />
-                </div>
-                <div className="grid md:grid-cols-3 gap-4 mb-4">
-                    {data.filters && data.filters.browserName ? (
-                        <BrowserVersionCard
+                <SearchFilterBadges
+                    filters={data.filters}
+                    onFilterDelete={handleFilterDelete}
+                    onClearAll={handleClearAllFilters}
+                />
+            </header>
+
+            <div
+                className="space-y-6 transition-opacity sm:space-y-7"
+                style={{ opacity: loading ? 0.6 : 1 }}
+            >
+                <StatsCard
+                    siteId={data.siteId}
+                    interval={data.interval}
+                    filters={data.filters}
+                    timezone={userTimezone}
+                />
+
+                <TimeSeriesCard
+                    siteId={data.siteId}
+                    interval={data.interval}
+                    filters={data.filters}
+                    timezone={userTimezone}
+                />
+
+                <section aria-label="Content and sources" className="space-y-3">
+                    <h2 className="eyebrow-label">Content and sources</h2>
+                    <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2 lg:gap-6">
+                        <PathsCard
                             siteId={data.siteId}
                             interval={data.interval}
                             filters={data.filters}
                             onFilterChange={handleFilterChange}
                             timezone={userTimezone}
                         />
-                    ) : (
-                        <BrowserCard
+                        <ReferrerCard
                             siteId={data.siteId}
                             interval={data.interval}
                             filters={data.filters}
                             onFilterChange={handleFilterChange}
                             timezone={userTimezone}
                         />
-                    )}
+                    </div>
+                </section>
 
-                    <CountryCard
-                        siteId={data.siteId}
-                        interval={data.interval}
-                        filters={data.filters}
-                        onFilterChange={handleFilterChange}
-                        timezone={userTimezone}
-                    />
+                <section
+                    aria-label="Audience and technology"
+                    className="space-y-3"
+                >
+                    <h2 className="eyebrow-label">Audience and technology</h2>
+                    <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-3 lg:gap-6">
+                        {data.filters && data.filters.browserName ? (
+                            <BrowserVersionCard
+                                siteId={data.siteId}
+                                interval={data.interval}
+                                filters={data.filters}
+                                onFilterChange={handleFilterChange}
+                                timezone={userTimezone}
+                            />
+                        ) : (
+                            <BrowserCard
+                                siteId={data.siteId}
+                                interval={data.interval}
+                                filters={data.filters}
+                                onFilterChange={handleFilterChange}
+                                timezone={userTimezone}
+                            />
+                        )}
 
-                    <DeviceCard
-                        siteId={data.siteId}
-                        interval={data.interval}
-                        filters={data.filters}
-                        onFilterChange={handleFilterChange}
-                        timezone={userTimezone}
-                    />
-                </div>
-                <div className="grid md:grid-cols-3 gap-4 mb-4">
-                    <UtmSourceCard
-                        siteId={data.siteId}
-                        interval={data.interval}
-                        filters={data.filters}
-                        onFilterChange={handleFilterChange}
-                        timezone={userTimezone}
-                    />
+                        <CountryCard
+                            siteId={data.siteId}
+                            interval={data.interval}
+                            filters={data.filters}
+                            onFilterChange={handleFilterChange}
+                            timezone={userTimezone}
+                        />
 
-                    <UtmMediumCard
-                        siteId={data.siteId}
-                        interval={data.interval}
-                        filters={data.filters}
-                        onFilterChange={handleFilterChange}
-                        timezone={userTimezone}
-                    />
+                        <DeviceCard
+                            siteId={data.siteId}
+                            interval={data.interval}
+                            filters={data.filters}
+                            onFilterChange={handleFilterChange}
+                            timezone={userTimezone}
+                        />
+                    </div>
+                </section>
 
-                    <UtmCampaignCard
-                        siteId={data.siteId}
-                        interval={data.interval}
-                        filters={data.filters}
-                        onFilterChange={handleFilterChange}
-                        timezone={userTimezone}
-                    />
-                </div>
-                <div className="grid md:grid-cols-2 gap-4 mb-4">
-                    <UtmTermCard
-                        siteId={data.siteId}
-                        interval={data.interval}
-                        filters={data.filters}
-                        onFilterChange={handleFilterChange}
-                        timezone={userTimezone}
-                    />
+                <section
+                    aria-label="Campaign attribution"
+                    className="space-y-3"
+                >
+                    <h2 className="eyebrow-label">Campaign attribution</h2>
+                    <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-3 lg:gap-6">
+                        <UtmSourceCard
+                            siteId={data.siteId}
+                            interval={data.interval}
+                            filters={data.filters}
+                            onFilterChange={handleFilterChange}
+                            timezone={userTimezone}
+                        />
 
-                    <UtmContentCard
-                        siteId={data.siteId}
-                        interval={data.interval}
-                        filters={data.filters}
-                        onFilterChange={handleFilterChange}
-                        timezone={userTimezone}
-                    />
-                </div>
+                        <UtmMediumCard
+                            siteId={data.siteId}
+                            interval={data.interval}
+                            filters={data.filters}
+                            onFilterChange={handleFilterChange}
+                            timezone={userTimezone}
+                        />
+
+                        <UtmCampaignCard
+                            siteId={data.siteId}
+                            interval={data.interval}
+                            filters={data.filters}
+                            onFilterChange={handleFilterChange}
+                            timezone={userTimezone}
+                        />
+                    </div>
+                    <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-2 lg:gap-6">
+                        <UtmTermCard
+                            siteId={data.siteId}
+                            interval={data.interval}
+                            filters={data.filters}
+                            onFilterChange={handleFilterChange}
+                            timezone={userTimezone}
+                        />
+
+                        <UtmContentCard
+                            siteId={data.siteId}
+                            interval={data.interval}
+                            filters={data.filters}
+                            onFilterChange={handleFilterChange}
+                            timezone={userTimezone}
+                        />
+                    </div>
+                </section>
             </div>
         </div>
     );
